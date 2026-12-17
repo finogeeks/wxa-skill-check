@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { wechatHostAdapter } from './host';
 import { normalizedSubpackageRoot, siblingSkillPaths } from './subpackage';
@@ -27,12 +27,27 @@ export function loadProject(root: string, host = wechatHostAdapter): ProjectIR {
     const dir = join(root, s.path);
     const mcpFile = join(dir, 'mcp.json');
     const skillMdFile = join(dir, 'SKILL.md');
+    const dirEntries = existsSync(dir) ? readdirSync(dir) : [];
+    const hasStrictSkillMd = dirEntries.includes('SKILL.md');
 
-    if (!existsSync(mcpFile) || !existsSync(skillMdFile)) {
+    if (!existsSync(mcpFile)) {
       loadErrors.push({
         rule: 'load/missing-file',
         severity: 'error',
-        message: `Skill "${s.name}" 缺少 mcp.json 或 SKILL.md`,
+        message: `Skill "${s.name}" 缺少 mcp.json`,
+        file: dir,
+      });
+      continue;
+    }
+
+    if (!hasStrictSkillMd) {
+      const wrongCase = dirEntries.some((n) => n.toLowerCase() === 'skill.md' && n !== 'SKILL.md');
+      loadErrors.push({
+        rule: 'project/skillmd-filename',
+        severity: 'error',
+        message: wrongCase
+          ? `Skill "${s.name}" 存在 skill.md 但文件名必须为严格大写的 SKILL.md`
+          : `Skill "${s.name}" 缺少 SKILL.md`,
         file: dir,
       });
       continue;
@@ -75,5 +90,5 @@ export function loadProject(root: string, host = wechatHostAdapter): ProjectIR {
     });
   }
 
-  return { root, appJson, pages, skills, loadErrors };
+  return { root, appJson, pages, skills, loadErrors, sizeLimits: host.sizeLimits };
 }

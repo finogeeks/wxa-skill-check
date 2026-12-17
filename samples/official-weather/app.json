@@ -1,0 +1,20 @@
+{
+  "pages": ["pages/index/index"],
+  "lazyCodeLoading": "requiredComponents",
+  "subPackages": [
+    {
+      "root": "pkg",
+      "independent": true,
+      "pages": ["pages/weather/index"]
+    }
+  ],
+  "agent": {
+    "skills": [
+      {
+        "name": "weatherSkill",
+        "description": "查询城市实时天气与简要状况摘要",
+        "path": "pkg/weatherSkill"
+      }
+    ]
+  }
+}

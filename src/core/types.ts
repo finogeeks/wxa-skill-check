@@ -1,3 +1,4 @@
+import type { HostSizeLimits } from './host/types';
 import type { LlmClient } from '../llm/types';
 
 export type Severity = 'error' | 'warn' | 'info';
@@ -59,11 +60,19 @@ export interface ProjectIR {
   pages: Set<string>; // 主包 + 分包的完整页面路径
   skills: SkillIR[];
   loadErrors: Diagnostic[];
+  /** Host spec limits used by size / required-file rules (from `HostAdapter.sizeLimits`). */
+  sizeLimits: HostSizeLimits;
 }
 
 export interface Rule {
   id: string;
   check(skill: SkillIR, project: ProjectIR): Diagnostic[];
+}
+
+/** Project-scoped rules (V016, V020 AGENTS.md, etc.) — run once per lint, not per skill. */
+export interface ProjectRule {
+  id: string;
+  check(project: ProjectIR): Diagnostic[];
 }
 
 export interface LintContext {

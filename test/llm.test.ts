@@ -11,7 +11,7 @@ import { ScriptedLlm } from '../src/llm/scripted';
 import { buildPrompt, descriptionQuality } from '../src/lint/llm-rules/description-quality';
 import { runLint } from '../src/lint/run';
 
-const sampleRoot = join(fileURLToPath(new URL('.', import.meta.url)), '../samples/todo');
+const sampleRoot = join(fileURLToPath(new URL('.', import.meta.url)), '../samples/legacy-todo');
 const project = () => loadProject(sampleRoot);
 
 const reply = JSON.stringify({

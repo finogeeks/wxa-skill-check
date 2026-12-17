@@ -23,7 +23,7 @@ export function makeSkill(opts: {
   writeFileSync(join(root, 'app.json'), JSON.stringify({
     pages: [],
     subPackages: [{ root: 'skills/s', independent: true, pages: [] }],
-    agent: { skills: [{ name: 's', path: 'skills/s' }] },
+    agent: { skills: [{ name: 's', path: 'skills/s', description: '测试 skill 描述' }] },
   }));
   writeFileSync(join(dir, 'mcp.json'), JSON.stringify({ interfaces: opts.interfaces }));
   writeFileSync(join(dir, 'SKILL.md'), opts.skillMd ?? '# s');
