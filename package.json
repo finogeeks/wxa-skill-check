@@ -5,14 +5,14 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/finogeeks/wxa-skill-check.git"
+    "url": "git+https://github.com/finogeeks/wxa-skill-check.git"
   },
   "engines": {
     "node": ">=18"
   },
   "type": "module",
   "bin": {
-    "wxa-skill-check": "./dist/cli.js"
+    "wxa-skill-check": "dist/cli.js"
   },
   "files": [
     "dist",
