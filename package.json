@@ -1,8 +1,27 @@
 {
-  "name": "skillkit",
-  "private": true,
+  "name": "wxa-skill-check",
+  "version": "0.1.0",
+  "description": "Headless linter and sandbox tester for WeChat Mini Program AI-mode Skills (mcp.json + SKILL.md + index.js)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/finogeeks/wxa-skill-check.git"
+  },
+  "engines": {
+    "node": ">=18"
+  },
   "type": "module",
+  "bin": {
+    "wxa-skill-check": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
+    "build": "tsc -p tsconfig.build.json && node scripts/fix-dist-imports.mjs && chmod +x dist/cli.js",
+    "prepack": "npm run build",
     "lint": "tsx src/cli.ts",
     "demo": "tsx src/cli.ts samples/official-weather",
     "sandbox-demo": "tsx samples/official-weather/demo.ts",

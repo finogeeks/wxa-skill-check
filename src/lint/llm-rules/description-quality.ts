@@ -96,7 +96,7 @@ export const descriptionQuality: AsyncRule = {
     } catch (e: any) {
       return [
         diag('llm/invalid-response', 'warn', `LLM 返回的内容无法解析：${e?.message ?? e}`, file,
-          '删除 .skillkit-cache 或加 --no-cache 后重试'),
+          '删除 .wxa-skill-check-cache 或加 --no-cache 后重试'),
       ];
     }
 

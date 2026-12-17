@@ -89,7 +89,7 @@ test('runLint：没传 llm 时不会触发 LLM 规则；传了才触发', async 
 
 test('CachedLlm：相同输入只请求一次', async () => {
   const inner = new ScriptedLlm(['一', '二']);
-  const cached = new CachedLlm(inner, mkdtempSync(join(tmpdir(), 'skillkit-cache-')));
+  const cached = new CachedLlm(inner, mkdtempSync(join(tmpdir(), 'wxa-skill-check-cache-')));
   const req = { system: 's', user: 'u' };
   assert.equal(await cached.complete(req), '一');
   assert.equal(await cached.complete(req), '一');
