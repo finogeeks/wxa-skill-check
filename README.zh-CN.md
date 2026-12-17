@@ -20,7 +20,7 @@
 ```text
 $ npm run demo
 
-> wxa-skill-check@0.1.0 demo
+> wxa-skill-check@0.1.1 demo
 > tsx src/cli.ts samples/official-weather
 
 
@@ -33,7 +33,7 @@ $ npm run demo
 ```text
 $ npm run sandbox-demo
 
-> wxa-skill-check@0.1.0 sandbox-demo
+> wxa-skill-check@0.1.1 sandbox-demo
 > tsx samples/official-weather/demo.ts
 
 
@@ -54,9 +54,9 @@ $ npm run sandbox-demo
 | 备选：业务仓库 git 依赖（跟随未发布的 `main`） | `npm install github:finogeeks/wxa-skill-check#main`，再 `npx wxa-skill-check <项目根目录>` |
 | 备选：克隆本仓库（开发） | `git clone https://github.com/finogeeks/wxa-skill-check.git && cd wxa-skill-check && npm ci && npm run build` |
 | 备选：不构建直接运行源码 | `npx tsx path/to/wxa-skill-check/src/cli.ts <项目根目录>` |
-| 备选：本地 tarball | 在本仓库 `npm pack`，再 `npm install -g ./wxa-skill-check-0.1.0.tgz` |
+| 备选：本地 tarball | 在本仓库 `npm pack`，再 `npm install -g ./wxa-skill-check-0.1.1.tgz` |
 
-`wxa-skill-check` 已发布到 [npm](https://www.npmjs.com/package/wxa-skill-check)（`wxa-skill-check@0.1.0`）。在克隆的仓库中执行 `npm run build` 后，可通过 `./dist/cli.js` 调用。
+`wxa-skill-check` 已发布到 [npm](https://www.npmjs.com/package/wxa-skill-check)（`wxa-skill-check@0.1.1`）。在克隆的仓库中执行 `npm run build` 后，可通过 `./dist/cli.js` 调用。
 
 ```text
 wxa-skill-check [<项目根目录>] [选项]

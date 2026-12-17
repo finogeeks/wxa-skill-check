@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -64,6 +64,21 @@ test('CLI --version and -v print package version', () => {
     assert.equal(r.status, 0);
     assert.equal(r.stdout.trim(), v);
   }
+});
+
+test('CLI --version via symlink path (npx / node_modules/.bin regression)', () => {
+  const distCli = join(REPO, 'dist/cli.js');
+  const binDir = mkdtempSync(join(tmpdir(), 'wxa-cli-symlink-bin-'));
+  const symlinkEntry = join(binDir, 'wxa-skill-check');
+  symlinkSync(distCli, symlinkEntry);
+  const v = getPackageVersion();
+  const r = spawnSync(process.execPath, [symlinkEntry, '--version'], {
+    cwd: REPO,
+    encoding: 'utf8',
+    env: process.env,
+  });
+  assert.equal(r.status, 0, r.stderr || r.stdout);
+  assert.equal(r.stdout.trim(), v);
 });
 
 test('CLI unknown flag exits 2 without stack trace', () => {

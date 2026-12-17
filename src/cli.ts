@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadProject } from './core/load';
@@ -413,8 +413,14 @@ export async function runCli(argv: string[]): Promise<number> {
   return 0;
 }
 
-const isMain =
-  process.argv[1] !== undefined && pathToFileURL(process.argv[1]).href === import.meta.url;
+const isMain = (() => {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return pathToFileURL(process.argv[1]).href === import.meta.url;
+  }
+})();
 
 if (isMain) {
   runCli(process.argv.slice(2))

@@ -18,7 +18,7 @@ Static lint:
 ```text
 $ npm run demo
 
-> wxa-skill-check@0.1.0 demo
+> wxa-skill-check@0.1.1 demo
 > tsx src/cli.ts samples/official-weather
 
 
@@ -31,7 +31,7 @@ Interface sandbox:
 ```text
 $ npm run sandbox-demo
 
-> wxa-skill-check@0.1.0 sandbox-demo
+> wxa-skill-check@0.1.1 sandbox-demo
 > tsx samples/official-weather/demo.ts
 
 
@@ -52,9 +52,9 @@ $ npm run sandbox-demo
 | Fallback: git dependency (tracks unreleased `main`) | `npm install github:finogeeks/wxa-skill-check#main` then `npx wxa-skill-check <project-root>` |
 | Fallback: clone this repo (dev) | `git clone https://github.com/finogeeks/wxa-skill-check.git && cd wxa-skill-check && npm ci && npm run build` |
 | Fallback: run source without build | `npx tsx path/to/wxa-skill-check/src/cli.ts <project-root>` |
-| Fallback: packed tarball | `npm pack` in this repo, then `npm install -g ./wxa-skill-check-0.1.0.tgz` |
+| Fallback: packed tarball | `npm pack` in this repo, then `npm install -g ./wxa-skill-check-0.1.1.tgz` |
 
-`wxa-skill-check` is published on [npm](https://www.npmjs.com/package/wxa-skill-check) (`wxa-skill-check@0.1.0`). The binary is `./dist/cli.js` in a clone after `npm run build`.
+`wxa-skill-check` is published on [npm](https://www.npmjs.com/package/wxa-skill-check) (`wxa-skill-check@0.1.1`). The binary is `./dist/cli.js` in a clone after `npm run build`.
 
 ```text
 wxa-skill-check [<project-root>] [options]

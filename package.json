@@ -1,6 +1,6 @@
 {
   "name": "wxa-skill-check",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Headless linter and sandbox tester for WeChat Mini Program AI-mode Skills (mcp.json + SKILL.md + index.js)",
   "license": "MIT",
   "repository": {
