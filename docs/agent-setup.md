@@ -16,22 +16,33 @@ The checker requires Node **18 or newer** (`package.json` `engines.node`). If th
 
 Static lint needs **no** WeChat DevTools, **no** FinClip login, and **no** API keys (unless using optional `--llm`).
 
-Pick one:
+Pick one (npm first; the clone and git options are fallbacks):
 
 ```bash
-# Clone and build (full source)
+# npm, one-off (no install)
+npx wxa-skill-check <project-root>
+
+# npm, project dev dependency (recommended for consumer repos)
+npm install -D wxa-skill-check
+npx wxa-skill-check <project-root>
+
+# npm, global
+npm install -g wxa-skill-check
+wxa-skill-check <project-root>
+
+# Fallback: git dependency (tracks unreleased main)
+npm install github:finogeeks/wxa-skill-check#main
+npx wxa-skill-check <project-root>
+
+# Fallback: clone and build from source
 git clone https://github.com/finogeeks/wxa-skill-check.git
 cd wxa-skill-check && npm ci && npm run build
 
-# One-off from a clone path
+# Fallback: one-off from a clone path
 npx tsx /path/to/wxa-skill-check/src/cli.ts <project-root>
-
-# Consumer repo: git dependency
-npm install github:finogeeks/wxa-skill-check#main
-npx wxa-skill-check <project-root>
 ```
 
-After `npm run build`, the CLI entry is `wxa-skill-check` (or `node dist/cli.js` from the checker repo).
+After a clone's `npm run build`, the CLI entry is `node dist/cli.js` (or `npx tsx src/cli.ts` from the checker repo).
 
 ## 3. Locate the Mini Program project root
 

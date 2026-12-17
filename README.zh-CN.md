@@ -20,7 +20,7 @@
 ```text
 $ npm run demo
 
-> wxa-skill-check@0.1.0 demo
+> wxa-skill-check@0.1.1 demo
 > tsx src/cli.ts samples/official-weather
 
 
@@ -33,7 +33,7 @@ $ npm run demo
 ```text
 $ npm run sandbox-demo
 
-> wxa-skill-check@0.1.0 sandbox-demo
+> wxa-skill-check@0.1.1 sandbox-demo
 > tsx samples/official-weather/demo.ts
 
 
@@ -48,12 +48,15 @@ $ npm run sandbox-demo
 
 | 方式 | 命令 |
 |------|------|
-| 克隆本仓库（开发） | `git clone https://github.com/finogeeks/wxa-skill-check.git && cd wxa-skill-check && npm ci && npm run build` |
-| 不全局安装直接跑 | `npx tsx path/to/wxa-skill-check/src/cli.ts <项目根目录>` |
-| 业务仓库 git 依赖 | `npm install github:finogeeks/wxa-skill-check#main`，再 `npx wxa-skill-check <项目根目录>` |
-| 本地 tarball | 在本仓库 `npm pack`，再 `npm install -g ./wxa-skill-check-0.1.0.tgz` |
+| npm，免安装直接运行 | `npx wxa-skill-check <项目根目录>` |
+| npm，项目开发依赖 | `npm install -D wxa-skill-check`，再 `npx wxa-skill-check <项目根目录>` |
+| npm，全局安装 | `npm install -g wxa-skill-check`，再 `wxa-skill-check <项目根目录>` |
+| 备选：业务仓库 git 依赖（跟随未发布的 `main`） | `npm install github:finogeeks/wxa-skill-check#main`，再 `npx wxa-skill-check <项目根目录>` |
+| 备选：克隆本仓库（开发） | `git clone https://github.com/finogeeks/wxa-skill-check.git && cd wxa-skill-check && npm ci && npm run build` |
+| 备选：不构建直接运行源码 | `npx tsx path/to/wxa-skill-check/src/cli.ts <项目根目录>` |
+| 备选：本地 tarball | 在本仓库 `npm pack`，再 `npm install -g ./wxa-skill-check-0.1.1.tgz` |
 
-`npm run build` 后可通过 `./dist/cli.js` 或 bin 名 `wxa-skill-check` 调用。**尚未发布到 npm**。
+`wxa-skill-check` 已发布到 [npm](https://www.npmjs.com/package/wxa-skill-check)（`wxa-skill-check@0.1.1`）。在克隆的仓库中执行 `npm run build` 后，可通过 `./dist/cli.js` 调用。
 
 ```text
 wxa-skill-check [<项目根目录>] [选项]
@@ -214,11 +217,11 @@ CLI：`--llm-model`、`--llm-base-url`、`--llm-provider`；`--model` 为 `--llm
 
 **`--llm` 发送内容：** 每个 Skill 一次请求，含 `SKILL.md`（截断 6000 字符）与 `mcp.json` 接口摘要。**不会**发送 `index.js`，除非其文字出现在 `SKILL.md` 或 `mcp.json` 中。
 
-**级别：** `llm/description-quality` 最高 `warn`，单独不改变退出码。测试可用 `ScriptedLlm`；扩展可实现 `LlmClient`。两种 HTTP 客户端均有 stub `fetch` 单测；真实 API 验证见 [issue #12](https://github.com/finogeeks/wxa-skill-check/issues/12)。
+**级别：** `llm/description-quality` 最高 `warn`，单独不改变退出码。测试可用 `ScriptedLlm`；扩展可实现 `LlmClient`。两种 HTTP 客户端均有 stub `fetch` 单测；`--llm`、`--dry-run`、`--eval` 已对 OpenAI 兼容端点完成真实 API 验证。
 
 ## CI 用法
 
-默认静态检查**不需要**任何密钥。GitHub Actions 示例：
+默认静态检查**不需要**任何密钥。GitHub Actions 示例（从 npm 安装；若要跟随未发布的 `main`，改用 `npm install github:finogeeks/wxa-skill-check#main`）：
 
 ```yaml
 - uses: actions/checkout@v4
@@ -227,7 +230,7 @@ CLI：`--llm-model`、`--llm-base-url`、`--llm-provider`；`--model` 为 `--llm
     node-version: '20'
 
 - name: Install wxa-skill-check
-  run: npm install github:finogeeks/wxa-skill-check#main
+  run: npm install -D wxa-skill-check
 
 - name: Lint Mini Program skills
   run: npx wxa-skill-check . --json > wxa-skill-check.json
