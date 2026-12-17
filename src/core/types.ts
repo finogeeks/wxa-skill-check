@@ -1,4 +1,4 @@
-import type { HostSizeLimits } from './host/types';
+import type { HostAdapter, HostSizeLimits } from './host/types';
 import type { LlmClient } from '../llm/types';
 
 export type Severity = 'error' | 'warn' | 'info';
@@ -60,6 +60,8 @@ export interface ProjectIR {
   pages: Set<string>; // 主包 + 分包的完整页面路径
   skills: SkillIR[];
   loadErrors: Diagnostic[];
+  /** Active host adapter for this load/lint run. */
+  host: HostAdapter;
   /** Host spec limits used by size / required-file rules (from `HostAdapter.sizeLimits`). */
   sizeLimits: HostSizeLimits;
 }

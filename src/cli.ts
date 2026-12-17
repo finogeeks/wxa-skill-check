@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadProject } from './core/load';
+import { parseHostId, resolveHostAdapter } from './core/host';
 import { runLint } from './lint/run';
 import { AnthropicClient } from './llm/anthropic';
 import { CachedLlm } from './llm/cache';
@@ -32,6 +33,7 @@ export function printUsage(): void {
   --llm           启用 AI 描述评审（需 ANTHROPIC_API_KEY）
   --model <id>    AI 模型 id（默认 claude-sonnet-5-5；也可用环境变量 WXA_SKILL_CHECK_MODEL）
   --no-cache      禁用 AI 评审磁盘缓存
+  --host <id>     宿主方言：wechat（默认）或 finclip（ft.modelContext）
 
 退出码:
   0  未发现 error 级诊断
@@ -47,6 +49,7 @@ export type ParsedCli = {
   llm: boolean;
   noCache: boolean;
   model?: string;
+  host: string;
   root: string;
 };
 
@@ -57,6 +60,7 @@ export function parseCliArgs(argv: string[]): ParsedCli | { error: string } {
   let llm = false;
   let noCache = false;
   let model: string | undefined;
+  let host = 'wechat';
   const positional: string[] = [];
 
   for (let i = 0; i < argv.length; i++) {
@@ -89,6 +93,17 @@ export function parseCliArgs(argv: string[]): ParsedCli | { error: string } {
       model = next;
       continue;
     }
+    if (a === '--host') {
+      const next = argv[++i];
+      if (next === undefined || next.startsWith('-')) {
+        return { error: '--host 需要指定 wechat 或 finclip' };
+      }
+      if (!resolveHostAdapter(next)) {
+        return { error: `未知宿主: ${next}（仅支持 wechat、finclip）` };
+      }
+      host = next;
+      continue;
+    }
     if (a.startsWith('-')) {
       return { error: `未知选项: ${a}（使用 --help 查看用法）` };
     }
@@ -106,6 +121,7 @@ export function parseCliArgs(argv: string[]): ParsedCli | { error: string } {
     llm,
     noCache,
     model,
+    host,
     root: positional[0] ?? '.',
   };
 }
@@ -151,9 +167,11 @@ export async function runCli(argv: string[]): Promise<number> {
 
   readAppJson(root);
 
+  const hostAdapter = resolveHostAdapter(parsed.host)!;
+
   let project;
   try {
-    project = loadProject(root);
+    project = loadProject(root, hostAdapter);
   } catch (e) {
     console.error((e as Error).message);
     return 2;

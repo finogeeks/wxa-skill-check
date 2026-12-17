@@ -25,6 +25,11 @@ export interface HostAdapter {
   /** Registration API root, e.g. `wx.modelContext` or `ft.modelContext`. */
   readonly registrationNamespace: string;
   /**
+   * When true, lint warns if a skill relies on 原子组件 fields (`componentPath`, `components[]`)
+   * because FinClip still documents card components while WeChat's current docs prefer page relay.
+   */
+  readonly componentDriftWarning: boolean;
+  /**
    * Interface-side JSAPI allowlist (full official list wired in sandbox PR 2 / #6).
    * Entries are short names as used by the sandbox permission checker (e.g. `request`, `cloud.callFunction`).
    */

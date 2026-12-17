@@ -1,12 +1,12 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { wechatHostAdapter } from './host';
+import { wechatHostAdapter, type HostAdapter } from './host';
 import { normalizedSubpackageRoot, siblingSkillPaths } from './subpackage';
 import type { Diagnostic, ProjectIR, SkillIR } from './types';
 
 const readJson = (p: string) => JSON.parse(readFileSync(p, 'utf8'));
 
-export function loadProject(root: string, host = wechatHostAdapter): ProjectIR {
+export function loadProject(root: string, host: HostAdapter = wechatHostAdapter): ProjectIR {
   const appFile = join(root, 'app.json');
   if (!existsSync(appFile)) throw new Error(`找不到 ${appFile}`);
 
@@ -90,5 +90,5 @@ export function loadProject(root: string, host = wechatHostAdapter): ProjectIR {
     });
   }
 
-  return { root, appJson, pages, skills, loadErrors, sizeLimits: host.sizeLimits };
+  return { root, appJson, pages, skills, loadErrors, host, sizeLimits: host.sizeLimits };
 }
