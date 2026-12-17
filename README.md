@@ -46,12 +46,15 @@ $ npm run sandbox-demo
 
 | How | Command |
 |-----|---------|
-| From this repo (dev) | `git clone https://github.com/finogeeks/wxa-skill-check.git && cd wxa-skill-check && npm ci && npm run build` |
-| Run without global install | `npx tsx path/to/wxa-skill-check/src/cli.ts <project-root>` |
-| Git dependency (consumer repo) | `npm install github:finogeeks/wxa-skill-check#main` then `npx wxa-skill-check <project-root>` |
-| Packed tarball | `npm pack` in this repo, then `npm install -g ./wxa-skill-check-0.1.0.tgz` |
+| npm, no install | `npx wxa-skill-check <project-root>` |
+| npm, project dev dependency | `npm install -D wxa-skill-check` then `npx wxa-skill-check <project-root>` |
+| npm, global | `npm install -g wxa-skill-check` then `wxa-skill-check <project-root>` |
+| Fallback: git dependency (tracks unreleased `main`) | `npm install github:finogeeks/wxa-skill-check#main` then `npx wxa-skill-check <project-root>` |
+| Fallback: clone this repo (dev) | `git clone https://github.com/finogeeks/wxa-skill-check.git && cd wxa-skill-check && npm ci && npm run build` |
+| Fallback: run source without build | `npx tsx path/to/wxa-skill-check/src/cli.ts <project-root>` |
+| Fallback: packed tarball | `npm pack` in this repo, then `npm install -g ./wxa-skill-check-0.1.0.tgz` |
 
-The `wxa-skill-check` binary is `./dist/cli.js` after `npm run build`. This package is **not published to npm** yet.
+`wxa-skill-check` is published on [npm](https://www.npmjs.com/package/wxa-skill-check) (`wxa-skill-check@0.1.0`). The binary is `./dist/cli.js` in a clone after `npm run build`.
 
 ```text
 wxa-skill-check [<project-root>] [options]
@@ -218,11 +221,11 @@ CLI overrides: `--llm-model`, `--llm-base-url`, `--llm-provider`. Legacy `--mode
 
 **Extension:** implement `LlmClient` in `src/llm/types.ts` or pass a custom client in tests via `ScriptedLlm`.
 
-Unit tests stub `fetch` for both clients. A real-API verification run is tracked in [issue #12](https://github.com/finogeeks/wxa-skill-check/issues/12).
+Unit tests stub `fetch` for both clients. Live `--llm`, `--dry-run`, and `--eval` runs were verified against an OpenAI-compatible endpoint.
 
 ## CI usage
 
-Default static lint needs **no secrets**. Example GitHub Actions step:
+Default static lint needs **no secrets**. Example GitHub Actions steps (install from npm; to track unreleased `main`, use `npm install github:finogeeks/wxa-skill-check#main` instead):
 
 ```yaml
 - uses: actions/checkout@v4
@@ -231,7 +234,7 @@ Default static lint needs **no secrets**. Example GitHub Actions step:
     node-version: '20'
 
 - name: Install wxa-skill-check
-  run: npm install github:finogeeks/wxa-skill-check#main
+  run: npm install -D wxa-skill-check
 
 - name: Lint Mini Program skills
   run: npx wxa-skill-check . --json > wxa-skill-check.json
