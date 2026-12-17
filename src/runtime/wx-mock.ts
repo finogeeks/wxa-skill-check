@@ -2,19 +2,10 @@ import type { MockBackend } from './backend';
 import { SandboxError } from './errors';
 import type { WxCall } from './types';
 
-/**
- * ⚠️ 假设的 interface 上下文权限集。
- * 官方只说三个执行上下文的权限不同，我没找到具体清单；
- * 拿到清单后改这里，或在 SandboxOptions.permissions 里覆盖。
- */
-export const DEFAULT_INTERFACE_PERMISSIONS = [
-  'cloud.init',
-  'cloud.callFunction',
-  'request',
-  'getStorageSync',
-  'setStorageSync',
-  'removeStorageSync',
-];
+import { wechatHostAdapter } from '../core/host';
+
+/** @deprecated Use `wechatHostAdapter.interfaceJsapiAllowlist` or SandboxOptions.permissions. */
+export const DEFAULT_INTERFACE_PERMISSIONS = [...wechatHostAdapter.interfaceJsapiAllowlist];
 
 type Fn = (...args: any[]) => any;
 
@@ -25,6 +16,8 @@ export interface WxEnv {
   openid: string;
   permissions: Set<string>;
   record: (call: WxCall) => void;
+  /** Root-level properties returned as-is (e.g. `modelContext` mock). */
+  direct?: Record<string, unknown>;
 }
 
 export function createWx(env: WxEnv): any {
@@ -87,17 +80,21 @@ export function createWx(env: WxEnv): any {
     new Proxy({}, {
       get(_t, prop) {
         if (typeof prop === 'symbol' || prop === 'then') return undefined;
-        const full = path ? `${path}.${prop}` : prop;
+        if (!path && env.direct && typeof prop === 'string' && prop in env.direct) {
+          return env.direct[prop];
+        }
+        const full = path ? `${path}.${prop}` : String(prop);
         if ([...impls.keys()].some((k) => k.startsWith(`${full}.`))) return namespace(full);
         // 没实现的 API 也返回函数：调用时给出可操作的错误信息，而不是 "x is not a function"
         return (...args: unknown[]) => {
           if (!env.permissions.has(full)) {
             throw new SandboxError('permission',
-              `wx.${full} 不在 interface 上下文的权限集中（如确认可用，通过 permissions 选项或 backend.mockWx 放行）`);
+              `wx.${full} 不在官方接口侧 JSAPI 白名单中`);
           }
           const impl = impls.get(full);
           if (!impl) {
-            throw new SandboxError('no_mock', `wx.${full} 没有 mock 实现，可用 backend.mockWx("${full}", fn) 添加`);
+            throw new SandboxError('no_mock',
+              `wx.${full} 在白名单中但没有内置 mock，可用 backend.mockWx("${full}", fn) 添加`);
           }
           return impl(...args);
         };

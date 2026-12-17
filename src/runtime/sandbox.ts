@@ -1,12 +1,15 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import * as vm from 'node:vm';
+import { wechatHostAdapter } from '../core/host';
+import type { HostAdapter } from '../core/host';
 import type { SkillIR } from '../core/types';
 import { MockBackend } from './backend';
 import { SandboxError, toCallError } from './errors';
+import { createModelContext } from './model-context';
 import { validateParams } from './params';
 import type { CallRecord, CallResult, LogEntry } from './types';
-import { createWx, DEFAULT_INTERFACE_PERMISSIONS } from './wx-mock';
+import { createWx } from './wx-mock';
 
 export interface SandboxOptions {
   backend?: MockBackend;
@@ -23,11 +26,16 @@ export interface SandboxOptions {
   strictParams?: boolean;
   /** 覆盖 interface 上下文的 wx 权限集 */
   permissions?: string[];
+  /** Host adapter for registration namespace and default JSAPI allowlist. */
+  host?: HostAdapter;
   /** 是否允许 eval / new Function（小程序运行时通常不允许，默认关闭） */
   allowEval?: boolean;
 }
 
-type Resolved = Required<Omit<SandboxOptions, 'backend'>> & { backend: MockBackend };
+type Resolved = Required<Omit<SandboxOptions, 'backend' | 'host'>> & {
+  backend: MockBackend;
+  host: HostAdapter;
+};
 
 const fmt = (a: unknown) => {
   if (typeof a === 'string') return a;
@@ -40,18 +48,28 @@ class ContextRuntime {
   private timers = new Set<NodeJS.Timeout>();
   private modules = new Map<string, { exports: any }>();
   private entry?: any;
+  private readonly handlers = new Map<string, (...a: unknown[]) => unknown>();
+  private entryLoaded = false;
+  private useLegacyExport = false;
+  private legacyWarned = false;
 
   constructor(private skill: SkillIR, private o: Resolved) {
     const log = (level: LogEntry['level']) => (...args: unknown[]) => {
       this.current?.logs.push({ level, message: args.map(fmt).join(' ') });
     };
+    const modelContext = createModelContext(this.handlers);
+    const nsParts = o.host.registrationNamespace.split('.');
+    const regRoot = nsParts[0] ?? 'wx';
+    const regProp = nsParts.slice(1).join('.') || 'modelContext';
+    const wxDirect = regRoot === 'wx' ? { [regProp]: modelContext } : {};
     const wx = createWx({
       backend: o.backend,
       openid: o.openid,
       permissions: new Set([...o.permissions, ...o.backend.extraPermissions]),
       record: (c) => this.current?.wxCalls.push(c),
+      direct: wxDirect,
     });
-    const globals = {
+    const globals: Record<string, unknown> = {
       wx,
       console: { log: log('log'), info: log('info'), warn: log('warn'), error: log('error'), debug: log('debug') },
       setTimeout: (fn: (...a: unknown[]) => void, ms?: number, ...a: unknown[]) => {
@@ -64,6 +82,9 @@ class ContextRuntime {
       },
       clearTimeout: (t: NodeJS.Timeout) => { clearTimeout(t); this.timers.delete(t); },
     };
+    if (regRoot !== 'wx') {
+      globals[regRoot] = { [regProp]: modelContext };
+    }
     this.context = vm.createContext(globals, {
       codeGeneration: { strings: o.allowEval, wasm: false },
     });
@@ -112,25 +133,72 @@ class ContextRuntime {
         (c) => existsSync(c) && /\.(js|json)$/.test(c),
       );
       if (!found) throw new SandboxError('exception', `找不到模块 ${spec}`);
-      if (relative(this.skill.dir, found).startsWith('..')) {
-        throw new SandboxError('permission', `require("${spec}") 指向 Skill 目录之外`);
-      }
+      this.assertRequireAllowed(found, spec);
       return this.loadModule(found);
     };
     this.exec(wrapper, module, module.exports, req, file, dirname(file));
     return module.exports;
   }
 
+  private requireBoundaryRoot(): string {
+    if (this.skill.subpackageRoot) {
+      return resolve(join(this.skill.projectRoot, this.skill.subpackageRoot));
+    }
+    return resolve(this.skill.dir);
+  }
+
+  private assertRequireAllowed(found: string, spec: string) {
+    const root = this.requireBoundaryRoot();
+    const rel = relative(root, resolve(found));
+    if (rel.startsWith('..')) {
+      throw new SandboxError('permission',
+        `require("${spec}") 指向独立分包 root（${this.skill.subpackageRoot ?? this.skill.path}）之外`);
+    }
+    for (const sib of this.skill.siblingSkillPaths) {
+      const sibDir = resolve(join(this.skill.projectRoot, sib));
+      const relSib = relative(sibDir, resolve(found));
+      if (relSib && !relSib.startsWith('..')) {
+        throw new SandboxError('permission',
+          `require("${spec}") 指向同级 Skill（${sib}）的私有目录`);
+      }
+    }
+  }
+
+  private ensureEntryLoaded() {
+    if (this.entryLoaded) return;
+    this.entryLoaded = true;
+    if (!existsSync(this.skill.indexFile)) return;
+    this.entry = this.loadModule(this.skill.indexFile);
+    if (this.handlers.size === 0) {
+      const e = this.entry;
+      const hasLegacy = e && typeof e === 'object' && (
+        Object.values(e).some((v) => typeof v === 'function') ||
+        Object.values(e?.interfaces ?? {}).some((v) => typeof v === 'function') ||
+        Object.values(e?.default ?? {}).some((v) => typeof v === 'function')
+      );
+      if (hasLegacy) this.useLegacyExport = true;
+    }
+  }
+
+  private warnLegacyExport() {
+    if (!this.useLegacyExport || this.legacyWarned || !this.current) return;
+    this.current.warnings.push(
+      'index.js 使用旧版 module.exports 导出接口；官方格式应通过 wx.modelContext.createSkill/registerAPI 注册',
+    );
+    this.legacyWarned = true;
+  }
+
   private handler(name: string): unknown {
     if (!existsSync(this.skill.indexFile)) {
       throw new SandboxError('no_handler', `缺少 ${this.skill.indexFile}`);
     }
-    // ⚠️ 导出形态是假设：module.exports = { 接口名: async (params) => ({ content, data }) }
-    // 同时兼容 exports.interfaces[name] / exports.default[name]；拿到官方规范后改这里
-    this.entry ??= this.loadModule(this.skill.indexFile);
+    this.ensureEntryLoaded();
+    const registered = this.handlers.get(name);
+    if (registered) return registered;
+    this.warnLegacyExport();
     const e = this.entry;
     const fn = [e?.[name], e?.interfaces?.[name], e?.default?.[name]].find((c) => typeof c === 'function');
-    if (!fn) throw new SandboxError('no_handler', `index.js 没有导出接口 ${name} 的实现`);
+    if (!fn) throw new SandboxError('no_handler', `index.js 没有注册或导出接口 ${name} 的实现`);
     return fn;
   }
 
@@ -156,6 +224,11 @@ class ContextRuntime {
   }
 }
 
+function isTextBlock(b: unknown): b is { type: 'text'; text: string } {
+  return !!b && typeof b === 'object' && (b as { type?: string }).type === 'text'
+    && typeof (b as { text?: unknown }).text === 'string';
+}
+
 function normalizeResult(raw: unknown, warnings: string[]): CallResult {
   if (raw === undefined) {
     warnings.push('接口没有返回值：AI 拿不到任何信息，应至少返回 content');
@@ -167,12 +240,37 @@ function normalizeResult(raw: unknown, warnings: string[]): CallResult {
   } catch (e: any) {
     throw new SandboxError('unserializable', `返回值无法序列化：${e?.message ?? e}`);
   }
-  if (typeof v === 'string') return { content: v };
+  if (typeof v === 'string') {
+    warnings.push('content 应为官方格式的 { type: "text", text }[] 数组');
+    return { content: v };
+  }
   if (v && typeof v === 'object' && !Array.isArray(v)) {
-    if (!('content' in v)) {
+    const obj = v as Record<string, unknown>;
+    const result: CallResult = {};
+    if ('isError' in obj) result.isError = Boolean(obj.isError);
+    if ('structuredContent' in obj) result.structuredContent = obj.structuredContent;
+    if ('handoff' in obj) result.handoff = obj.handoff;
+    if ('apiCalls' in obj) result.apiCalls = obj.apiCalls;
+    if ('data' in obj) result.data = obj.data;
+
+    if (!('content' in obj)) {
       warnings.push('返回值没有 content 字段：content 是 AI 决策时权重最高的信息');
+    } else {
+      const c = obj.content;
+      if (Array.isArray(c)) {
+        if (!c.length || !c.every(isTextBlock)) {
+          warnings.push('content 必须为仅含 { type: "text", text } 的数组');
+        }
+        result.content = c;
+      } else if (typeof c === 'string') {
+        warnings.push('content 应为 { type: "text", text }[] 官方数组格式');
+        result.content = c;
+      } else {
+        warnings.push('content 格式无效');
+        result.content = c;
+      }
     }
-    return v as CallResult;
+    return result;
   }
   warnings.push('返回值不是对象，已包装为 { content, data }');
   return { content: JSON.stringify(v), data: v };
@@ -186,13 +284,15 @@ export class SkillSandbox {
 
   private constructor(private skill: SkillIR, opts: SandboxOptions) {
     this.backend = opts.backend ?? new MockBackend();
+    const host = opts.host ?? wechatHostAdapter;
     this.o = {
       backend: this.backend,
+      host,
       openid: opts.openid ?? 'mock-openid',
       timeoutMs: opts.timeoutMs ?? 5000,
       isolation: opts.isolation ?? 'call',
       strictParams: opts.strictParams ?? true,
-      permissions: opts.permissions ?? DEFAULT_INTERFACE_PERMISSIONS,
+      permissions: opts.permissions ?? [...host.interfaceJsapiAllowlist],
       allowEval: opts.allowEval ?? false,
     };
   }

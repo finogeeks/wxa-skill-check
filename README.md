@@ -48,7 +48,7 @@ const rec = await sb.call('addTodo', { title: '买牛奶' });
 |---|---|
 | mcp.json 的字段名（`apis`、`_meta.ui`、components / relatedPage）与各宿主 JSAPI、体积上限 | `src/core/host/wechat.ts`（`WeChatHostAdapter`） |
 | index.js 的导出形态 `module.exports = { 接口名: async (params) => ({content, data}) }` | `src/runtime/sandbox.ts` 的 `handler()` |
-| interface 上下文的 wx 权限集 | `src/runtime/wx-mock.ts` 的 `DEFAULT_INTERFACE_PERMISSIONS` |
+| interface 上下文的 wx 权限集 | `WeChatHostAdapter.interfaceJsapiAllowlist`（官方 JSAPI_WHITELIST §1） |
 | 接口上下文是否跨调用保留状态（默认按"每次全新"，更严格） | `SandboxOptions.isolation` |
 | 运行时是否禁用 eval | `SandboxOptions.allowEval` |
 | 接口返回里 `content` 字段的含义（官方文档提到它对 AI 决策权重最高） | `normalizeResult()` |

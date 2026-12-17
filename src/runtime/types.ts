@@ -27,7 +27,13 @@ export interface LogEntry {
 }
 
 export interface CallResult {
+  /** Normalized interface return: official shape uses `{ type: 'text', text }[]`. */
   content?: unknown;
+  isError?: boolean;
+  structuredContent?: unknown;
+  handoff?: unknown;
+  apiCalls?: unknown;
+  /** Legacy guessed-field alias; preserved when handlers still return `data`. */
   data?: unknown;
   [k: string]: unknown;
 }
