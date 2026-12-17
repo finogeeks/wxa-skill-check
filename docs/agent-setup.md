@@ -59,15 +59,15 @@ Exit codes:
 
 - **0** — no `error`-severity diagnostics
 - **1** — at least one `error`
-- **2** — bad usage or input (missing directory, missing/invalid `app.json`, invalid flag, missing `ANTHROPIC_API_KEY` when `--llm` is set, etc.)
+- **2** — bad usage or input (missing directory, missing/invalid `app.json`, invalid flag, no LLM API key when `--llm` is set, etc.)
 
 If the repo includes a sandbox demo or tests (for example `demo.ts` that uses `SkillSandbox`), you may run them **only** when the user asked for runtime checks. The checker repo itself uses `npm run sandbox-demo` on `samples/official-weather`.
 
-Optional AI review (sends `SKILL.md` + interface metadata to Anthropic):
+Optional AI review (sends `SKILL.md` + interface metadata to the configured LLM — OpenAI-compatible by default; see README for `LLM_API_KEY` / `OPENAI_API_KEY` / `DEEPSEEK_API_KEY` / `ANTHROPIC_API_KEY`):
 
 ```bash
-export ANTHROPIC_API_KEY=...
-npx wxa-skill-check . --llm [--model <id>] [--no-cache]
+export OPENAI_API_KEY=...   # or another supported key
+npx wxa-skill-check . --llm [--llm-model <id>] [--no-cache]
 ```
 
 ## 5. Explain every finding

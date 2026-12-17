@@ -25,7 +25,7 @@ $ npm run demo
 
 
 0 errors, 0 warnings, 0 infos
-（加 --llm 可启用 AI 描述评审，需要 ANTHROPIC_API_KEY）
+（加 --llm 可启用 AI 描述评审，需配置 LLM API key — 见下文）
 ```
 
 接口沙箱：
@@ -61,11 +61,14 @@ wxa-skill-check [<项目根目录>] [选项]
   -h, --help       用法与退出码
   -v, --version    包版本
   --json           JSON 输出诊断
-  --llm            AI 描述评审（需 ANTHROPIC_API_KEY）
-  --model <id>     模型 id（默认 claude-sonnet-5-5；或环境变量 WXA_SKILL_CHECK_MODEL）
+  --llm            AI 描述评审（需 LLM API key，见下文）
+  --model <id>     同 --llm-model
+  --llm-model <id> 覆盖模型 id
+  --llm-base-url <url>  OpenAI 兼容 API 基址
+  --llm-provider <openai-compatible|anthropic>  强制提供商（默认自动）
   --no-cache       不使用 LLM 磁盘缓存
-  --dry-run <文件>  AI 干跑（YAML/JSON 用例；需 ANTHROPIC_API_KEY）
-  --eval <文件>     多轮评测（沙箱 + 轨迹断言；需 ANTHROPIC_API_KEY）
+  --dry-run <文件>  AI 干跑（YAML/JSON 用例；需 LLM API key）
+  --eval <文件>     多轮评测（沙箱 + 轨迹断言；需 LLM API key）
   --max-turns <n>  --eval 每用例最大轮数（默认 10）
 
 退出码：
@@ -150,12 +153,12 @@ const rec = await sb.call('getWeather', { city: '上海' });
 两种命令读取相同用例文件（`.yaml` / `.yml` / `.json`），基于归一化 Skill IR（`SKILL.md` + `mcp.json` 接口列表）与统一 `LlmClient`。**默认静态 lint 不会调用模型。**
 
 ```bash
-export ANTHROPIC_API_KEY=...
+export OPENAI_API_KEY=...   # 或 LLM_API_KEY / DEEPSEEK_API_KEY / ANTHROPIC_API_KEY
 npx wxa-skill-check <项目根> --dry-run cases.yaml
 npx wxa-skill-check <项目根> --eval cases.yaml [--max-turns 10]
 ```
 
-**离线友好：** 未设置 `ANTHROPIC_API_KEY` 时，`--dry-run` / `--eval` 会明确提示已跳过，并以 **`0` 退出**（不会因缺 key 导致 CI 失败）。断言失败仍会退出 `1`。
+**离线友好：** 未配置任何 LLM API key 时，`--dry-run` / `--eval` 会明确提示已跳过，并以 **`0` 退出**。断言失败仍会退出 `1`。
 
 **`--json`：** 与干跑/评测同时使用时，stdout 为 `{ "lint": [...], "reports": [...] }`；仅 lint 时仍为诊断数组。
 
@@ -193,17 +196,22 @@ cases:
 
 编程接口：`src/eval` 导出 `runDryRun` / `runEval`，测试中可注入 `ScriptedLlm`。
 
-## 可选 AI 评审（`--llm`）
+## LLM 配置（`--llm`、`--dry-run`、`--eval`）
 
-**厂商：** 目前仅 **Anthropic**。设置 `ANTHROPIC_API_KEY`。默认模型 `claude-sonnet-5-5`（`src/llm/anthropic.ts`）；用 `--model` 或 `WXA_SKILL_CHECK_MODEL` 覆盖。`--no-cache` 关闭磁盘缓存；缓存目录 `<项目根>/.wxa-skill-check-cache/`。
+**wxa-skill-check 与厂商无关。** `createLlmClient()` 同时服务 `--llm`、`--dry-run` 与 `--eval`。默认走 **OpenAI 兼容** `POST /chat/completions`（`OpenAICompatibleClient`）；设置 `ANTHROPIC_API_KEY` 或 `--llm-provider anthropic` 时可选用 Anthropic。
 
-**发送内容：** 每个 Skill 一次请求，包含该 Skill 的 `SKILL.md`（提示中截断至 6000 字符）以及全部接口的 JSON 摘要（`name`、`description`、参数名/类型/必填/`description`，来自 `mcp.json`）。**不会**发送 `index.js` 等源码，除非文字出现在 `SKILL.md` 或 `mcp.json` 中。请勿在这些文件中放置密钥。
+| 环境变量（自动检测时按序） | 默认值 |
+|---------------------------|--------|
+| `LLM_API_KEY` + `LLM_BASE_URL` + `LLM_MODEL` | 自定义端点需三项齐全 |
+| `OPENAI_API_KEY` | `OPENAI_BASE_URL` → `https://api.openai.com/v1`，`OPENAI_MODEL` → `gpt-4o-mini` |
+| `DEEPSEEK_API_KEY` | `DEEPSEEK_BASE_URL` → `https://api.deepseek.com/v1`，`DEEPSEEK_MODEL` → `deepseek-chat` |
+| `ANTHROPIC_API_KEY` | 模型 `claude-sonnet-5-5`（或 `LLM_MODEL` / `WXA_SKILL_CHECK_MODEL` / `--llm-model`） |
 
-**级别：** 规则主要为 `llm/description-quality`（失败时为 `llm/request-failed` / `llm/invalid-response`）。AI 评审最高 `warn`，单独不会把退出码变为 1。
+CLI：`--llm-model`、`--llm-base-url`、`--llm-provider`；`--model` 为 `--llm-model` 别名。`--no-cache` 关闭磁盘缓存（`<项目根>/.wxa-skill-check-cache/`）。
 
-**换厂商：** 在 `src/llm/types.ts` 实现 `LlmClient` 并在分支中接入。
+**`--llm` 发送内容：** 每个 Skill 一次请求，含 `SKILL.md`（截断 6000 字符）与 `mcp.json` 接口摘要。**不会**发送 `index.js`，除非其文字出现在 `SKILL.md` 或 `mcp.json` 中。
 
-`AnthropicClient` 已有 stub `fetch` 的单测；真实 API 验证见 [issue #12](https://github.com/finogeeks/wxa-skill-check/issues/12)。
+**级别：** `llm/description-quality` 最高 `warn`，单独不改变退出码。测试可用 `ScriptedLlm`；扩展可实现 `LlmClient`。两种 HTTP 客户端均有 stub `fetch` 单测；真实 API 验证见 [issue #12](https://github.com/finogeeks/wxa-skill-check/issues/12)。
 
 ## CI 用法
 
@@ -231,7 +239,7 @@ cases:
 
 本仓库在 `.github/workflows/ci.yml` 中对 Node 18/20/22 运行 `typecheck` 与 `test`。**没有** `--sarif` 选项。
 
-可选 `--llm` 需在作业环境中配置 `ANTHROPIC_API_KEY`。
+可选 `--llm` / `--dry-run` / `--eval` 需在作业环境中配置模型 API key（见上表）。
 
 ## 与微信官方工具链的关系
 
