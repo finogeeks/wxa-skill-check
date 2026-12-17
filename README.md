@@ -1,0 +1,59 @@
+# skillkit
+
+微信小程序 Skill 的开发工具：**lint**（静态规则 + 可选 AI 评审）和**接口沙箱**（评测框架的执行层）。
+
+    npm install
+    npm test                           # 26 个测试
+    npm run demo                       # 对 samples/todo 跑静态 lint
+    npm run sandbox-demo               # 在沙箱里调用示例接口，打印调用轨迹
+    npm run lint -- <项目根目录>         # 对你自己的项目跑 lint（--json 输出 JSON）
+
+## AI 描述评审（可选）
+
+    export ANTHROPIC_API_KEY=...
+    npm run lint -- <项目根目录> --llm [--model <模型名>] [--no-cache]
+
+- 默认模型 `claude-sonnet-5-5`，可用 `--model` 或环境变量 `SKILLKIT_MODEL` 覆盖。
+- 每个 Skill 只发一次请求（所有接口放在一起评审，才能判断接口之间的边界冲突）。
+- 结果缓存在 `<项目根>/.skillkit-cache/`；AI 评审最高只给 warn，不影响退出码。
+- 想换模型厂商：实现 `src/llm/types.ts` 里的 `LlmClient` 即可。
+
+## 接口沙箱
+
+```ts
+import { loadProject } from './src/core/load';
+import { MockBackend, SkillSandbox } from './src/runtime';
+
+const skill = loadProject('./my-miniprogram').skills[0];
+const backend = new MockBackend()
+  .onCloudFunction('todo', (data, { OPENID }) => ({ /* ... */ }))
+  .onRequest(/api\.example\.com/, (req) => ({ /* ... */ }))
+  .mockWx('getSystemInfoSync', () => ({ platform: 'ios' }));
+
+const sb = SkillSandbox.create(skill, { backend, openid: 'user-1' });
+const rec = await sb.call('addTodo', { title: '买牛奶' });
+// rec: { ok, result, error{kind,message}, wxCalls[], logs[], warnings[], durationMs }
+// sb.trace：所有调用记录；backend.calls：后端收到的所有请求
+```
+
+沙箱做了什么：每次调用一个独立的 `vm` 上下文；注入 mock 的 `wx`（`cloud.callFunction` 自动带 OPENID，
+`request` 同时支持 callback 和 Promise 风格）；按 mcp.json 校验参数；同步死循环和 Promise 悬挂都会超时；
+`require` 只允许 Skill 目录内的相对路径；默认禁用 `eval`；返回值经过序列化检查，缺 `content` 会给警告。
+
+> ⚠️ Node 的 `vm` 不是安全边界。它用来测试**你自己的**代码，不要拿来运行不可信的代码。
+
+## 假设清单（拿到官方规范后逐项核对）
+
+| 假设 | 在哪改 |
+|---|---|
+| mcp.json 的字段名（interfaces / inputSchema / components / relatedPage） | `src/core/mcp-adapter.ts` |
+| index.js 的导出形态 `module.exports = { 接口名: async (params) => ({content, data}) }` | `src/runtime/sandbox.ts` 的 `handler()` |
+| interface 上下文的 wx 权限集 | `src/runtime/wx-mock.ts` 的 `DEFAULT_INTERFACE_PERMISSIONS` |
+| 接口上下文是否跨调用保留状态（默认按"每次全新"，更严格） | `SandboxOptions.isolation` |
+| 运行时是否禁用 eval | `SandboxOptions.allowEval` |
+| 接口返回里 `content` 字段的含义（官方文档提到它对 AI 决策权重最高） | `normalizeResult()` |
+
+## 尚未验证的部分
+
+- `AnthropicClient` 只用 stub 的 `fetch` 验证了请求格式和响应解析，**没有真实调用过 API**。
+- 沙箱只实现了"接口"上下文；组件、实时动态组件两个上下文还没做。

@@ -1,0 +1,67 @@
+import type { LlmClient } from '../llm/types';
+
+export type Severity = 'error' | 'warn' | 'info';
+
+export interface Diagnostic {
+  rule: string;
+  severity: Severity;
+  message: string;
+  file: string;
+  hint?: string;
+}
+
+export interface Param {
+  name: string;
+  description?: string;
+  type?: string;
+  required: boolean;
+}
+
+export interface Interface {
+  name: string;
+  description?: string;
+  params: Param[];
+  component?: string;
+}
+
+export interface Component {
+  name: string;
+  relatedPage?: string;
+}
+
+/** Skill 的中间表示：lint / eval / 转换器都只读它，不碰原始文件 */
+export interface SkillIR {
+  name: string;
+  path: string; // app.json 里 agent.skills[].path
+  dir: string;
+  mcpFile: string;
+  skillMdFile: string;
+  indexFile: string;
+  interfaces: Interface[];
+  components: Component[];
+  skillMd: string;
+  skillMdLines: string[];
+}
+
+export interface ProjectIR {
+  root: string;
+  appJson: any;
+  pages: Set<string>; // 主包 + 分包的完整页面路径
+  skills: SkillIR[];
+  loadErrors: Diagnostic[];
+}
+
+export interface Rule {
+  id: string;
+  check(skill: SkillIR, project: ProjectIR): Diagnostic[];
+}
+
+export interface LintContext {
+  llm?: LlmClient;
+}
+
+/** 需要调用 LLM 的规则：异步、可能失败、结果不完全确定，所以默认关闭 */
+export interface AsyncRule {
+  id: string;
+  check(skill: SkillIR, project: ProjectIR, ctx: LintContext): Promise<Diagnostic[]>;
+}

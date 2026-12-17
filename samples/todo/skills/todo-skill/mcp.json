@@ -1,0 +1,33 @@
+{
+  "interfaces": [
+    {
+      "name": "addTodo",
+      "description": "处理待办",
+      "component": "todo-card",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "title": { "type": "string" } },
+        "required": ["title"]
+      }
+    },
+    {
+      "name": "listTodos",
+      "description": "列出当前用户的全部待办，返回每条待办的 id、标题和完成状态。查看或查找待办时先调用它。",
+      "component": "todo-card",
+      "inputSchema": { "type": "object", "properties": {} }
+    },
+    {
+      "name": "deleteTodo",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "todoId": { "type": "string", "description": "待办 id，必须来自 listTodos 返回的原值" }
+        },
+        "required": ["todoId"]
+      }
+    }
+  ],
+  "components": [
+    { "name": "todo-card", "relatedPage": "pages/todo/index" }
+  ]
+}

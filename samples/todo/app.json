@@ -1,0 +1,12 @@
+{
+  "pages": ["pages/index/index"],
+  "lazyCodeLoading": "requiredComponents",
+  "subPackages": [
+    { "root": "skills/todo-skill", "independent": true, "pages": [] }
+  ],
+  "agent": {
+    "skills": [
+      { "name": "todo", "description": "待办清单业务", "path": "skills/todo-skill" }
+    ]
+  }
+}
