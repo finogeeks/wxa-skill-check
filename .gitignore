@@ -1,2 +1,3 @@
 node_modules
-.skillkit-cache
+dist
+.wxa-skill-check-cache

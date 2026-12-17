@@ -17,7 +17,7 @@ export function makeSkill(opts: {
   skillMd?: string;
   files?: Record<string, string>;
 }) {
-  const root = mkdtempSync(join(tmpdir(), 'skillkit-'));
+  const root = mkdtempSync(join(tmpdir(), 'wxa-skill-check-'));
   const dir = join(root, 'skills/s');
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(root, 'app.json'), JSON.stringify({

@@ -1,21 +1,66 @@
-# skillkit
+# wxa-skill-check
 
 微信小程序 Skill 的开发工具：**lint**（静态规则 + 可选 AI 评审）和**接口沙箱**（评测框架的执行层）。
 
     npm install
-    npm test                           # 37 个测试
+    npm test                           # 单元测试
+    npm run build                      # 编译 CLI 到 dist/
     npm run demo                       # 对 samples/official-weather 跑静态 lint
     npm run sandbox-demo               # 在沙箱里调用示例接口，打印调用轨迹
     npm run lint -- <项目根目录>         # 对你自己的项目跑 lint（--json 输出 JSON）
+
+## CLI 选项
+
+| 选项 | 说明 |
+|------|------|
+| `-h`, `--help` | 用法与退出码 |
+| `-v`, `--version` | 包版本 |
+| `--json` | JSON 格式输出诊断 |
+| `--llm` | 启用 AI 描述评审（需 `ANTHROPIC_API_KEY`） |
+| `--model <id>` | 模型 id（默认 `claude-sonnet-5-5`；或环境变量 `WXA_SKILL_CHECK_MODEL`） |
+| `--no-cache` | 不读写 AI 评审缓存 |
+
+退出码：`0` 无 error；`1` 有 error 级诊断；`2` 用法或输入错误。
+
+发布后可通过 `npx wxa-skill-check <项目根>` 运行（本仓库保持私有，不发布到 npm；本地可用 `npm pack` 安装）。
+
+## 在 GitHub Actions 中使用
+
+在小程序仓库的检查步骤中安装并运行（默认静态路径不需要密钥）：
+
+```yaml
+- uses: actions/checkout@v4
+- uses: actions/setup-node@v4
+  with:
+    node-version: '20'
+    cache: npm
+
+# 若 checker 以 git 依赖或 npm 包形式提供，替换为对应安装方式
+- name: Install wxa-skill-check
+  run: npm install github:finogeeks/wxa-skill-check#main
+  # 或: npm install wxa-skill-check@0.1.0  # 公开发布后
+
+- name: Lint Mini Program skills
+  run: npx wxa-skill-check . --json > wxa-skill-check.json
+
+- name: Upload lint report
+  if: always()
+  uses: actions/upload-artifact@v4
+  with:
+    name: wxa-skill-check-diagnostics
+    path: wxa-skill-check.json
+```
+
+可选 AI 评审需单独配置 `ANTHROPIC_API_KEY` 并加上 `--llm`；未实现 SARIF 输出，请勿使用 `--sarif`。
 
 ## AI 描述评审（可选）
 
     export ANTHROPIC_API_KEY=...
     npm run lint -- <项目根目录> --llm [--model <模型名>] [--no-cache]
 
-- 默认模型 `claude-sonnet-5-5`，可用 `--model` 或环境变量 `SKILLKIT_MODEL` 覆盖。
+- 默认模型 `claude-sonnet-5-5`，可用 `--model` 或环境变量 `WXA_SKILL_CHECK_MODEL` 覆盖。
 - 每个 Skill 只发一次请求（所有接口放在一起评审，才能判断接口之间的边界冲突）。
-- 结果缓存在 `<项目根>/.skillkit-cache/`；AI 评审最高只给 warn，不影响退出码。
+- 结果缓存在 `<项目根>/.wxa-skill-check-cache/`；AI 评审最高只给 warn，不影响退出码。
 - 想换模型厂商：实现 `src/llm/types.ts` 里的 `LlmClient` 即可。
 
 ## 接口沙箱
