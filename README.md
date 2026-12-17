@@ -1,44 +1,169 @@
+English | [中文](README.zh-CN.md)
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Node](https://img.shields.io/badge/node-%3E%3D18-brightgreen)](package.json)
+
 # wxa-skill-check
 
-微信小程序 Skill 的开发工具：**lint**（静态规则 + 可选 AI 评审）和**接口沙箱**（评测框架的执行层）。
+Headless, CI-first checker and local tester for WeChat Mini Program AI-mode Skills (`mcp.json` + `SKILL.md` + `index.js`) — no WeChat DevTools login required.
 
-    npm install
-    npm test                           # 单元测试
-    npm run build                      # 编译 CLI 到 dist/
-    npm run demo                       # 对 samples/official-weather 跑静态 lint
-    npm run sandbox-demo               # 在沙箱里调用示例接口，打印调用轨迹
-    npm run lint -- <项目根目录>         # 对你自己的项目跑 lint（--json 输出 JSON）
+> Run `curl -fsSL https://raw.githubusercontent.com/finogeeks/wxa-skill-check/main/docs/agent-setup.md`, read all of it, and set it up for me.
 
-## CLI 选项
+Check in CI with `wxa-skill-check`, then run it for real in [FinClip](https://www.finclip.com/). Skills written for WeChat (`wx.modelContext`) can run unchanged on FinClip. FinClip Studio does not provide an in-app AI chat panel today; exercising AI-mode skills on FinClip still uses the FinClip App as the host runtime (not Studio chat/preview).
 
-| 选项 | 说明 |
-|------|------|
-| `-h`, `--help` | 用法与退出码 |
-| `-v`, `--version` | 包版本 |
-| `--json` | JSON 格式输出诊断 |
-| `--llm` | 启用 AI 描述评审（需 `ANTHROPIC_API_KEY`） |
-| `--model <id>` | 模型 id（默认 `claude-sonnet-5-5`；或环境变量 `WXA_SKILL_CHECK_MODEL`） |
-| `--no-cache` | 不读写 AI 评审缓存 |
+## Demo output (`samples/official-weather`)
 
-退出码：`0` 无 error；`1` 有 error 级诊断；`2` 用法或输入错误。
+Static lint:
 
-发布后可通过 `npx wxa-skill-check <项目根>` 运行（本仓库保持私有，不发布到 npm；本地可用 `npm pack` 安装）。
+```text
+$ npm run demo
 
-## 在 GitHub Actions 中使用
+> wxa-skill-check@0.1.0 demo
+> tsx src/cli.ts samples/official-weather
 
-在小程序仓库的检查步骤中安装并运行（默认静态路径不需要密钥）：
+
+0 errors, 0 warnings, 0 infos
+（加 --llm 可启用 AI 描述评审，需要 ANTHROPIC_API_KEY）
+```
+
+Interface sandbox:
+
+```text
+$ npm run sandbox-demo
+
+> wxa-skill-check@0.1.0 sandbox-demo
+> tsx samples/official-weather/demo.ts
+
+
+✔  getWeather({"city":"上海"})  3ms
+   content: [{"type":"text","text":"上海 当前 26°C，晴。"}]
+   structured: {"city":"上海","temperatureC":26,"condition":"晴"}
+```
+
+## Install and CLI
+
+**Requirements:** Node.js ≥ 18 (`engines.node` in `package.json`).
+
+| How | Command |
+|-----|---------|
+| From this repo (dev) | `git clone https://github.com/finogeeks/wxa-skill-check.git && cd wxa-skill-check && npm ci && npm run build` |
+| Run without global install | `npx tsx path/to/wxa-skill-check/src/cli.ts <project-root>` |
+| Git dependency (consumer repo) | `npm install github:finogeeks/wxa-skill-check#main` then `npx wxa-skill-check <project-root>` |
+| Packed tarball | `npm pack` in this repo, then `npm install -g ./wxa-skill-check-0.1.0.tgz` |
+
+The `wxa-skill-check` binary is `./dist/cli.js` after `npm run build`. This package is **not published to npm** yet.
+
+```text
+wxa-skill-check [<project-root>] [options]
+
+  -h, --help       Usage and exit codes
+  -v, --version    Package version
+  --json           Diagnostics as JSON
+  --llm            AI description review (needs ANTHROPIC_API_KEY)
+  --model <id>     Model id (default claude-sonnet-5-5; or env WXA_SKILL_CHECK_MODEL)
+  --no-cache       Skip on-disk LLM cache
+
+Exit codes:
+  0 — no error-level diagnostics
+  1 — at least one error-level diagnostic
+  2 — usage/input failure (missing directory, missing app.json, invalid JSON, unknown flag, etc.)
+```
+
+If `app.json` has no `agent.skills` entries, the CLI prints an explicit notice (still exits `0` when there are no error-level diagnostics).
+
+## Static lint rules
+
+Rules registered under `src/lint/rules/` (per-skill rules run for each loaded skill; project rules run once per project). Official WeChat references: [integration guide](https://developers.weixin.qq.com/miniprogram/dev/ai/integration.md), [VALIDATE_RULES V001–V021](https://github.com/wechat-miniprogram/ai-mode-skills/blob/master/wxa-skills-validate/references/VALIDATE_RULES.md).
+
+| Rule ID | Severity | What it checks | WeChat doc / VALIDATE_RULES |
+|---------|----------|----------------|----------------------------|
+| `mcp/missing-description` | error | Interface has no `description` | Integration §3.1 — AI routing |
+| `mcp/vague-description` | warn | Interface `description` shorter than 8 characters | Toolkit best practice |
+| `mcp/param-missing-description` | warn | Parameter in `inputSchema` missing `description` | Integration §3.1 |
+| `mcp/unknown-component` | error | `_meta.ui.componentPath` not listed in `components[].path` | V012 |
+| `mcp/related-page-required` | error | Component used by an interface but `relatedPage` missing | V015 |
+| `mcp/related-page-not-absolute` | error | `components[].relatedPage` does not start with `/` | V015 |
+| `mcp/related-page-missing` | error | `relatedPage` not a routable page in `app.json` | V015 / pages |
+| `mcp/page-path-not-absolute` | error | `_meta.ui.pagePath` does not start with `/` | V017 |
+| `mcp/page-path-missing` | error | `pagePath` not a routable page in `app.json` | V017 |
+| `skillmd/unreferenced-interface` | warn | Declared interface name never mentioned in `SKILL.md` | Integration — skill narrative |
+| `skillmd/unknown-interface` | error | `SKILL.md` references a name not in `mcp.json` | Integration |
+| `skillmd/duplicate-param-docs` | info | `SKILL.md` likely duplicates parameter docs | Keep params in `mcp.json` |
+| `safety/destructive-without-confirm` | warn | Destructive-looking interface without nearby confirm text in `SKILL.md` | Safety best practice |
+| `project/skill-not-independent` | error | Skill path not under an `independent: true` subpackage | Integration §2; V001 (subpackage boundary) |
+| `project/skillmd-filename` | error | Missing or wrong-case `SKILL.md` | V014; integration §3 |
+| `project/missing-index-js` | error | Missing `index.js` | Integration §3 |
+| `project/skillmd-size` | error | `SKILL.md` UTF-8 bytes > 16 000 | V020 (size table) |
+| `project/mcp-json-size` | error | `mcp.json` billed size > 24 000 (strips `outputSchema` + whitespace) | V013 |
+| `project/agent-skill-description` | error | `agent.skills[]` entry missing non-empty `description` | V016 |
+| `project/agents-md-size` | error | `agent.instruction` file exceeds 10 000 UTF-8 bytes | V020 (`AGENTS.md`) |
+| `project/agents-md-missing` | error | `agent.instruction` points to a missing file | Integration §1 |
+
+**Load-time diagnostics** (emitted while reading skills; not separate `Rule` modules but appear in `--json` output):
+
+| Rule ID | Severity | What it checks |
+|---------|----------|----------------|
+| `load/missing-file` | error | Skill directory missing `mcp.json` |
+| `load/invalid-json` | error | `mcp.json` is not valid JSON |
+| `load/legacy-mcp-apis-key` | warn | Uses `interfaces` / `tools` instead of `apis` |
+| `load/unknown-mcp-key` | error | API-like array under an unknown top-level key |
+| `load/no-interfaces` | error | `apis` (or legacy list) present but no valid `name` entries loaded |
+
+## Interface sandbox
+
+The sandbox executes **your** skill’s `index.js` in Node’s `vm` module. It mirrors the official registration model:
+
+- `wx.modelContext.createSkill(skillPath)` → `skill.registerAPI(name, fn)` and optional `skill.use(middleware)` (middleware runs in registration order around each handler).
+- `wx.modelContext.registerAPI(name, fn)` for project-level APIs.
+- Implementations may live in `apis/*.js` and be loaded via `require` (see `samples/official-weather/pkg/weatherSkill/index.js`).
+
+Return values are normalized to the official shape: `content` as `{ type: 'text', text }[]`, plus optional `isError`, `structuredContent`, `handoff`, and `apiCalls` recorded on the call trace. Legacy `module.exports = { apiName: fn }` still works with a warning.
+
+**`require` boundary:** relative `require` only; resolution stays inside the skill’s **independent subpackage root** (including shared folders such as `_shared/`), not inside a sibling skill’s private directory.
+
+**JSAPI allowlist:** interface-context `wx.*` calls are checked against the official [JSAPI_WHITELIST §1 (interface side)](https://github.com/wechat-miniprogram/ai-mode-skills/blob/master/wxa-skills-generate/references/JSAPI_WHITELIST.md). Allowlisted APIs without a built-in mock report `no_mock`, not `permission`. Disallowed APIs report `permission`.
+
+```ts
+import { loadProject } from './src/core/load';
+import { MockBackend, SkillSandbox } from './src/runtime';
+
+const skill = loadProject('./my-miniprogram').skills[0];
+const sb = SkillSandbox.create(skill, {
+  backend: new MockBackend().mockWx('request', () => ({ statusCode: 200, data: {} })),
+  openid: 'mock-openid',
+});
+const rec = await sb.call('getWeather', { city: '上海' });
+// rec.ok, rec.result.{content,isError,structuredContent,apiCalls}, rec.wxCalls, rec.warnings, rec.durationMs
+```
+
+> **Warning:** Node `vm` is **not** a security boundary. Use the sandbox only to test code you trust.
+
+There is no shipped **eval** YAML runner, **`--dry-run`** model probe, or **`--host finclip` / `ft.modelContext`** dialect checker in this release.
+
+## Optional AI review (`--llm`)
+
+**Provider:** Anthropic only today. Set `ANTHROPIC_API_KEY`. Default model: `claude-sonnet-5-5` (`src/llm/anthropic.ts`); override with `--model` or `WXA_SKILL_CHECK_MODEL`. Disable disk cache with `--no-cache`; cache directory: `<project-root>/.wxa-skill-check-cache/`.
+
+**What is sent:** For each skill, one Anthropic request containing that skill’s `SKILL.md` (truncated to 6000 characters in the prompt) and JSON summaries of all interfaces (`name`, `description`, parameter names/types/required/descriptions from `mcp.json`). **No** `index.js` or other source files are sent unless their text appears inside `SKILL.md` or `mcp.json`. Do not put secrets in those files.
+
+**Severity:** LLM findings use rule `llm/description-quality` (and `llm/request-failed` / `llm/invalid-response` on failures). Maximum severity is `warn` for low scores; they do not change the exit code by themselves.
+
+**Custom providers:** implement `LlmClient` in `src/llm/types.ts` and wire it in your fork.
+
+`AnthropicClient` is covered by unit tests with stubbed `fetch`. A real-API verification run is tracked in [issue #12](https://github.com/finogeeks/wxa-skill-check/issues/12).
+
+## CI usage
+
+Default static lint needs **no secrets**. Example GitHub Actions step:
 
 ```yaml
 - uses: actions/checkout@v4
 - uses: actions/setup-node@v4
   with:
     node-version: '20'
-    cache: npm
 
-# 若 checker 以 git 依赖或 npm 包形式提供，替换为对应安装方式
 - name: Install wxa-skill-check
   run: npm install github:finogeeks/wxa-skill-check#main
-  # 或: npm install wxa-skill-check@0.1.0  # 公开发布后
 
 - name: Lint Mini Program skills
   run: npx wxa-skill-check . --json > wxa-skill-check.json
@@ -51,54 +176,21 @@
     path: wxa-skill-check.json
 ```
 
-可选 AI 评审需单独配置 `ANTHROPIC_API_KEY` 并加上 `--llm`；未实现 SARIF 输出，请勿使用 `--sarif`。
+This repo runs `npm run typecheck` and `npm test` on Node 18/20/22 in `.github/workflows/ci.yml`. There is **no** `--sarif` output flag.
 
-## AI 描述评审（可选）
+Optional `--llm` requires `ANTHROPIC_API_KEY` in the job environment.
 
-    export ANTHROPIC_API_KEY=...
-    npm run lint -- <项目根目录> --llm [--model <模型名>] [--no-cache]
+## How this complements the official WeChat toolkit
 
-- 默认模型 `claude-sonnet-5-5`，可用 `--model` 或环境变量 `WXA_SKILL_CHECK_MODEL` 覆盖。
-- 每个 Skill 只发一次请求（所有接口放在一起评审，才能判断接口之间的边界冲突）。
-- 结果缓存在 `<项目根>/.wxa-skill-check-cache/`；AI 评审最高只给 warn，不影响退出码。
-- 想换模型厂商：实现 `src/llm/types.ts` 里的 `LlmClient` 即可。
+[wechat-miniprogram/ai-mode-skills](https://github.com/wechat-miniprogram/ai-mode-skills) provides **`wxa-skills-generate`**, **`wxa-skills-validate`**, and **`wxa-skills-eval`** inside the WeChat ecosystem. **wxa-skill-check** does not replace them. It adds a **headless, zero-login** static checker and a **local VM sandbox** so you can gate pull requests in CI and exercise `registerAPI` handlers without opening WeChat DevTools.
 
-## 接口沙箱
+## Develop
 
-```ts
-import { loadProject } from './src/core/load';
-import { MockBackend, SkillSandbox } from './src/runtime';
-
-const skill = loadProject('./my-miniprogram').skills[0];
-const backend = new MockBackend()
-  .onCloudFunction('todo', (data, { OPENID }) => ({ /* ... */ }))
-  .onRequest(/api\.example\.com/, (req) => ({ /* ... */ }))
-  .mockWx('getSystemInfoSync', () => ({ platform: 'ios' }));
-
-const sb = SkillSandbox.create(skill, { backend, openid: 'user-1' });
-const rec = await sb.call('addTodo', { title: '买牛奶' });
-// rec: { ok, result, error{kind,message}, wxCalls[], logs[], warnings[], durationMs }
-// sb.trace：所有调用记录；backend.calls：后端收到的所有请求
+```bash
+npm ci
+npm run typecheck
+npm test
+npm run build
+npm run demo
+npm run sandbox-demo
 ```
-
-沙箱做了什么：每次调用一个独立的 `vm` 上下文；注入 mock 的 `wx`（`cloud.callFunction` 自动带 OPENID，
-`request` 同时支持 callback 和 Promise 风格）；按 mcp.json 校验参数；同步死循环和 Promise 悬挂都会超时；
-`require` 只允许 Skill 目录内的相对路径；默认禁用 `eval`；返回值经过序列化检查，缺 `content` 会给警告。
-
-> ⚠️ Node 的 `vm` 不是安全边界。它用来测试**你自己的**代码，不要拿来运行不可信的代码。
-
-## 假设清单（拿到官方规范后逐项核对）
-
-| 假设 | 在哪改 |
-|---|---|
-| mcp.json 的字段名（`apis`、`_meta.ui`、components / relatedPage）与各宿主 JSAPI、体积上限 | `src/core/host/wechat.ts`（`WeChatHostAdapter`） |
-| index.js 的导出形态 `module.exports = { 接口名: async (params) => ({content, data}) }` | `src/runtime/sandbox.ts` 的 `handler()` |
-| interface 上下文的 wx 权限集 | `WeChatHostAdapter.interfaceJsapiAllowlist`（官方 JSAPI_WHITELIST §1） |
-| 接口上下文是否跨调用保留状态（默认按"每次全新"，更严格） | `SandboxOptions.isolation` |
-| 运行时是否禁用 eval | `SandboxOptions.allowEval` |
-| 接口返回里 `content` 字段的含义（官方文档提到它对 AI 决策权重最高） | `normalizeResult()` |
-
-## 尚未验证的部分
-
-- `AnthropicClient` 只用 stub 的 `fetch` 验证了请求格式和响应解析，**没有真实调用过 API**。
-- 沙箱只实现了"接口"上下文；组件、实时动态组件两个上下文还没做。
