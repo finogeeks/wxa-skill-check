@@ -23,7 +23,7 @@ $ npm run demo
 
 
 0 errors, 0 warnings, 0 infos
-（加 --llm 可启用 AI 描述评审，需要 ANTHROPIC_API_KEY）
+（加 --llm 可启用 AI 描述评审，需配置 LLM API key — 见下文）
 ```
 
 Interface sandbox:
@@ -59,10 +59,16 @@ wxa-skill-check [<project-root>] [options]
   -h, --help       Usage and exit codes
   -v, --version    Package version
   --json           Diagnostics as JSON
-  --llm            AI description review (needs ANTHROPIC_API_KEY)
-  --model <id>     Model id (default claude-sonnet-5-5; or env WXA_SKILL_CHECK_MODEL)
+  --llm            AI description review (needs an LLM API key; see below)
+  --model <id>     Alias for --llm-model
+  --llm-model <id> Override model id
+  --llm-base-url <url>  OpenAI-compatible API base (overrides env)
+  --llm-provider <openai-compatible|anthropic>  Force provider (default: auto)
   --no-cache       Skip on-disk LLM cache
   --host <id>      Host dialect: wechat (default) or finclip (`ft.modelContext`)
+  --dry-run <file> AI dry-run on YAML/JSON cases (needs an LLM API key)
+  --eval <file>    Multi-turn eval in sandbox (needs an LLM API key)
+  --max-turns <n>  Max model turns per eval case (default 10)
 
 Exit codes:
   0 — no error-level diagnostics
@@ -141,21 +147,78 @@ const rec = await sb.call('getWeather', { city: '上海' });
 
 > **Warning:** Node `vm` is **not** a security boundary. Use the sandbox only to test code you trust.
 
-Use **`--host finclip`** when a skill registers APIs with **`ft.modelContext`** (FinClip-native source). Default **`--host wechat`** checks the WeChat dialect and is unchanged for existing projects. On the WeChat host, **`compat/component-drift`** warns if a skill still relies on 原子组件 card fields documented on FinClip instead of WeChat’s page-relay `pagePath`.
+Use **`--host finclip`** when a skill registers APIs with **`ft.modelContext`** (FinClip-native source). Default **`--host wechat`** checks the WeChat dialect and is unchanged for existing projects. On the WeChat host, **`compat/component-drift`** warns if a skill still relies on 原子组件 card fields documented on FinClip instead of WeChat’s page-relay `pagePath`. The same **`--host`** applies to **`--dry-run`** and **`--eval`** (project IR + eval sandbox use the selected adapter).
 
-There is no shipped **eval** YAML runner or **`--dry-run`** model probe in this release.
+## Dry-run and eval (optional, needs your API key)
 
-## Optional AI review (`--llm`)
+Both commands read the same case file format (`.yaml`, `.yml`, or `.json`). They use the normalized skill IR (`SKILL.md` + interface list from `mcp.json`) and the shared `LlmClient` abstraction. **Default static lint does not call a model.**
 
-**Provider:** Anthropic only today. Set `ANTHROPIC_API_KEY`. Default model: `claude-sonnet-5-5` (`src/llm/anthropic.ts`); override with `--model` or `WXA_SKILL_CHECK_MODEL`. Disable disk cache with `--no-cache`; cache directory: `<project-root>/.wxa-skill-check-cache/`.
+```bash
+export OPENAI_API_KEY=...      # or LLM_API_KEY / DEEPSEEK_API_KEY / ANTHROPIC_API_KEY
+npx wxa-skill-check <project-root> --dry-run cases.yaml
+npx wxa-skill-check <project-root> --host finclip --eval cases.yaml [--max-turns 10]
+```
 
-**What is sent:** For each skill, one Anthropic request containing that skill’s `SKILL.md` (truncated to 6000 characters in the prompt) and JSON summaries of all interfaces (`name`, `description`, parameter names/types/required/descriptions from `mcp.json`). **No** `index.js` or other source files are sent unless their text appears inside `SKILL.md` or `mcp.json`. Do not put secrets in those files.
+**Offline-safe:** if **no** LLM API key is configured, `--dry-run` / `--eval` print a clear skip notice and **exit `0`** (CI is not failed for a missing key). Failed assertions still exit `1`.
 
-**Severity:** LLM findings use rule `llm/description-quality` (and `llm/request-failed` / `llm/invalid-response` on failures). Maximum severity is `warn` for low scores; they do not change the exit code by themselves.
+**`--json`:** when dry-run or eval is requested, stdout is `{ "lint": [...], "reports": [...] }`. Lint-only `--json` still prints a diagnostics array.
 
-**Custom providers:** implement `LlmClient` in `src/llm/types.ts` and wire it in your fork.
+Example case (`cases.yaml`):
 
-`AnthropicClient` is covered by unit tests with stubbed `fetch`. A real-API verification run is tracked in [issue #12](https://github.com/finogeeks/wxa-skill-check/issues/12).
+```yaml
+cases:
+  - id: add-todo
+    prompt: "添加待办：买牛奶"
+    expect:
+      api: addTodo
+      args:
+        title: 买牛奶
+  - id: delete-flow
+    prompt: "删掉那条待办"
+    expect:
+      calls:
+        - api: listTodos
+        - api: deleteTodo
+      provenance:
+        todoId: 0   # must appear in prompt or prior tool output (call index)
+      mustSucceed: true
+    mocks:
+      cloudFunctions:
+        todo:
+          when:
+            - match: { action: list }
+              result: { items: [{ id: "t1", title: "x" }] }
+            - match: { action: delete }
+              result: {}
+```
+
+| Mode | What it does |
+|------|----------------|
+| **`--dry-run`** | One model turn per case: pick `api` + `args`; checks `expect.api` and `inputSchema` validity; deterministic pass/mis-pick report. |
+| **`--eval`** | Multi-turn loop: model → `SkillSandbox` (with case `mocks`) → tool output back to model until `{"done":true}` or `--max-turns`. Asserts call order, schema, provenance, and sandbox success. |
+
+Programmatic API: `runDryRun(project, cases, { llm })` and `runEval(project, cases, { llm, maxTurns })` from `src/eval` (inject `ScriptedLlm` in tests).
+
+## LLM configuration (`--llm`, `--dry-run`, `--eval`)
+
+**wxa-skill-check is LLM-neutral.** The same `createLlmClient()` factory powers `--llm`, `--dry-run`, and `--eval`. Default protocol is **OpenAI-compatible** `POST /chat/completions` (`OpenAICompatibleClient`); **Anthropic** is optional when `ANTHROPIC_API_KEY` is set or `--llm-provider anthropic` is passed.
+
+| Env (first match wins when auto-detecting) | Defaults |
+|--------------------------------------------|----------|
+| `LLM_API_KEY` + `LLM_BASE_URL` + `LLM_MODEL` | (none — you set all three for a custom endpoint) |
+| `OPENAI_API_KEY` | `OPENAI_BASE_URL` → `https://api.openai.com/v1`, `OPENAI_MODEL` → `gpt-4o-mini` |
+| `DEEPSEEK_API_KEY` | `DEEPSEEK_BASE_URL` → `https://api.deepseek.com/v1`, `DEEPSEEK_MODEL` → `deepseek-chat` |
+| `ANTHROPIC_API_KEY` | model `claude-sonnet-5-5` (or `LLM_MODEL` / `WXA_SKILL_CHECK_MODEL` / `--llm-model`) |
+
+CLI overrides: `--llm-model`, `--llm-base-url`, `--llm-provider`. Legacy `--model` is an alias for `--llm-model`. Disable disk cache with `--no-cache`; cache directory: `<project-root>/.wxa-skill-check-cache/`.
+
+**What is sent (`--llm`):** For each skill, one LLM request with that skill’s `SKILL.md` (truncated to 6000 characters) and JSON summaries of all interfaces from `mcp.json`. **No** `index.js` unless its text appears in `SKILL.md` or `mcp.json`.
+
+**Severity:** LLM findings use `llm/description-quality` (max `warn`; they do not change the exit code by themselves).
+
+**Extension:** implement `LlmClient` in `src/llm/types.ts` or pass a custom client in tests via `ScriptedLlm`.
+
+Unit tests stub `fetch` for both clients. A real-API verification run is tracked in [issue #12](https://github.com/finogeeks/wxa-skill-check/issues/12).
 
 ## CI usage
 
@@ -183,7 +246,7 @@ Default static lint needs **no secrets**. Example GitHub Actions step:
 
 This repo runs `npm run typecheck` and `npm test` on Node 18/20/22 in `.github/workflows/ci.yml`. There is **no** `--sarif` output flag.
 
-Optional `--llm` requires `ANTHROPIC_API_KEY` in the job environment.
+Optional `--llm` / `--dry-run` / `--eval` need a model API key in the job environment (see table above).
 
 ## How this complements the official WeChat toolkit
 

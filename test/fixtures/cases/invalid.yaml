@@ -1,0 +1,4 @@
+cases:
+  - id: bad
+    expect:
+      api: x

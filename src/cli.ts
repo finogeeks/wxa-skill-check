@@ -3,12 +3,19 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadProject } from './core/load';
-import { parseHostId, resolveHostAdapter } from './core/host';
+import { resolveHostAdapter } from './core/host';
 import { runLint } from './lint/run';
-import { AnthropicClient } from './llm/anthropic';
 import { CachedLlm } from './llm/cache';
+import {
+  createLlmClient,
+  hasAnyLlmApiKey,
+  LLM_KEY_HINT,
+  type LlmProviderKind,
+} from './llm/factory';
 import type { Diagnostic } from './core/types';
 import type { LlmClient } from './llm/types';
+import { CaseFileError, loadCases, runDryRun, runEval, formatReportText } from './eval';
+import type { EvalRunReport } from './eval';
 
 export const CACHE_DIR_NAME = '.wxa-skill-check-cache';
 
@@ -30,10 +37,16 @@ export function printUsage(): void {
   -h, --help      显示帮助并退出
   -v, --version   显示版本并退出
   --json          以 JSON 输出诊断结果
-  --llm           启用 AI 描述评审（需 ANTHROPIC_API_KEY）
-  --model <id>    AI 模型 id（默认 claude-sonnet-5-5；也可用环境变量 WXA_SKILL_CHECK_MODEL）
+  --llm           启用 AI 描述评审（需任一 LLM API key，见 README）
+  --model <id>    同 --llm-model（兼容旧参数）
+  --llm-model <id>  模型 id（覆盖环境变量中的 *MODEL）
+  --llm-base-url <url>  OpenAI 兼容 API 基址（覆盖 LLM_BASE_URL 等）
+  --llm-provider <openai-compatible|anthropic>  强制提供商（默认自动）
   --no-cache      禁用 AI 评审磁盘缓存
   --host <id>     宿主方言：wechat（默认）或 finclip（ft.modelContext）
+  --dry-run <f>   AI 干跑：用模型为 YAML/JSON 用例选择接口与参数（需 API key）
+  --eval <f>      多轮评测：在用例 mocks 下跑沙箱并对轨迹做确定性断言（需 API key）
+  --max-turns <n> --eval 每用例最大轮数（默认 10）
 
 退出码:
   0  未发现 error 级诊断
@@ -49,7 +62,13 @@ export type ParsedCli = {
   llm: boolean;
   noCache: boolean;
   model?: string;
+  llmModel?: string;
+  llmBaseUrl?: string;
+  llmProvider?: LlmProviderKind;
   host: string;
+  dryRunFile?: string;
+  evalFile?: string;
+  maxTurns?: number;
   root: string;
 };
 
@@ -60,7 +79,13 @@ export function parseCliArgs(argv: string[]): ParsedCli | { error: string } {
   let llm = false;
   let noCache = false;
   let model: string | undefined;
+  let llmModel: string | undefined;
+  let llmBaseUrl: string | undefined;
+  let llmProvider: LlmProviderKind | undefined;
   let host = 'wechat';
+  let dryRunFile: string | undefined;
+  let evalFile: string | undefined;
+  let maxTurns: number | undefined;
   const positional: string[] = [];
 
   for (let i = 0; i < argv.length; i++) {
@@ -93,6 +118,33 @@ export function parseCliArgs(argv: string[]): ParsedCli | { error: string } {
       model = next;
       continue;
     }
+    if (a === '--llm-model') {
+      const next = argv[++i];
+      if (next === undefined || next.startsWith('-')) {
+        return { error: '--llm-model 需要指定模型 id' };
+      }
+      llmModel = next;
+      continue;
+    }
+    if (a === '--llm-base-url') {
+      const next = argv[++i];
+      if (next === undefined || next.startsWith('-')) {
+        return { error: '--llm-base-url 需要指定 URL' };
+      }
+      llmBaseUrl = next;
+      continue;
+    }
+    if (a === '--llm-provider') {
+      const next = argv[++i];
+      if (next === undefined || next.startsWith('-')) {
+        return { error: '--llm-provider 需要 openai-compatible 或 anthropic' };
+      }
+      if (next !== 'openai-compatible' && next !== 'anthropic') {
+        return { error: '--llm-provider 须为 openai-compatible 或 anthropic' };
+      }
+      llmProvider = next;
+      continue;
+    }
     if (a === '--host') {
       const next = argv[++i];
       if (next === undefined || next.startsWith('-')) {
@@ -102,6 +154,34 @@ export function parseCliArgs(argv: string[]): ParsedCli | { error: string } {
         return { error: `未知宿主: ${next}（仅支持 wechat、finclip）` };
       }
       host = next;
+      continue;
+    }
+    if (a === '--dry-run') {
+      const next = argv[++i];
+      if (next === undefined || next.startsWith('-')) {
+        return { error: '--dry-run 需要指定用例文件路径' };
+      }
+      dryRunFile = next;
+      continue;
+    }
+    if (a === '--eval') {
+      const next = argv[++i];
+      if (next === undefined || next.startsWith('-')) {
+        return { error: '--eval 需要指定用例文件路径' };
+      }
+      evalFile = next;
+      continue;
+    }
+    if (a === '--max-turns') {
+      const next = argv[++i];
+      if (next === undefined || next.startsWith('-')) {
+        return { error: '--max-turns 需要指定正整数' };
+      }
+      const n = Number(next);
+      if (!Number.isInteger(n) || n < 1) {
+        return { error: '--max-turns 需要指定正整数' };
+      }
+      maxTurns = n;
       continue;
     }
     if (a.startsWith('-')) {
@@ -121,9 +201,75 @@ export function parseCliArgs(argv: string[]): ParsedCli | { error: string } {
     llm,
     noCache,
     model,
+    llmModel,
+    llmBaseUrl,
+    llmProvider,
     host,
+    dryRunFile,
+    evalFile,
+    maxTurns,
     root: positional[0] ?? '.',
   };
+}
+
+function llmClientOptions(parsed: ParsedCli) {
+  return {
+    provider: parsed.llmProvider,
+    baseUrl: parsed.llmBaseUrl,
+    model: parsed.llmModel ?? parsed.model,
+  };
+}
+
+function wrapLlmCache(parsed: ParsedCli, client: LlmClient): LlmClient {
+  if (parsed.noCache || !parsed.llm) return client;
+  return new CachedLlm(client, join(parsed.root, CACHE_DIR_NAME));
+}
+
+function tryCreateLlm(parsed: ParsedCli): LlmClient | null {
+  try {
+    return createLlmClient(llmClientOptions(parsed));
+  } catch (e) {
+    console.error((e as Error).message);
+    return null;
+  }
+}
+
+function skippedReport(kind: EvalRunReport['kind'], reason: string): EvalRunReport {
+  return { kind, passed: 0, total: 0, skipped: true, skipReason: reason, cases: [] };
+}
+
+async function runCaseCommand(
+  parsed: ParsedCli,
+  project: ReturnType<typeof loadProject>,
+  kind: 'dry-run' | 'eval',
+  file: string,
+): Promise<{ report: EvalRunReport; failed: boolean }> {
+  const cases = loadCases(file);
+
+  if (!hasAnyLlmApiKey()) {
+    const reason =
+      kind === 'dry-run'
+        ? `已跳过 --dry-run：未配置 LLM API key（${LLM_KEY_HINT}；干跑为可选步骤，不影响退出码）`
+        : `已跳过 --eval：未配置 LLM API key（${LLM_KEY_HINT}；评测为可选步骤，不影响退出码）`;
+    return { report: skippedReport(kind, reason), failed: false };
+  }
+
+  const llm = tryCreateLlm(parsed);
+  if (!llm) {
+    const reason =
+      kind === 'dry-run'
+        ? '已跳过 --dry-run：LLM 配置无效（见上方错误；干跑为可选步骤，不影响退出码）'
+        : '已跳过 --eval：LLM 配置无效（见上方错误；评测为可选步骤，不影响退出码）';
+    return { report: skippedReport(kind, reason), failed: false };
+  }
+
+  const client = wrapLlmCache(parsed, llm);
+
+  const report =
+    kind === 'dry-run'
+      ? await runDryRun(project, cases, { llm: client })
+      : await runEval(project, cases, { llm: client, maxTurns: parsed.maxTurns });
+  return { report, failed: report.passed < report.total };
 }
 
 function fail(message: string): never {
@@ -182,16 +328,13 @@ export async function runCli(argv: string[]): Promise<number> {
 
   let llm: LlmClient | undefined;
   if (parsed.llm) {
-    const apiKey = process.env.ANTHROPIC_API_KEY;
-    if (!apiKey) {
-      console.error('--llm 需要环境变量 ANTHROPIC_API_KEY');
+    if (!hasAnyLlmApiKey()) {
+      console.error(`--llm 需要配置 LLM API key（${LLM_KEY_HINT}）`);
       return 2;
     }
-    const base = new AnthropicClient({
-      apiKey,
-      model: parsed.model ?? process.env.WXA_SKILL_CHECK_MODEL,
-    });
-    llm = parsed.noCache ? base : new CachedLlm(base, join(root, CACHE_DIR_NAME));
+    const base = tryCreateLlm(parsed);
+    if (!base) return 2;
+    llm = wrapLlmCache(parsed, base);
   }
 
   const jsonLoadError = project.loadErrors.find((d) => d.rule === 'load/invalid-json');
@@ -202,8 +345,42 @@ export async function runCli(argv: string[]): Promise<number> {
 
   const diags = await runLint(project, { llm });
 
+  const caseReports: EvalRunReport[] = [];
+  let caseFailed = false;
+  try {
+    if (parsed.dryRunFile) {
+      const { report, failed } = await runCaseCommand(parsed, project, 'dry-run', parsed.dryRunFile);
+      caseReports.push(report);
+      caseFailed ||= failed;
+    }
+    if (parsed.evalFile) {
+      const { report, failed } = await runCaseCommand(parsed, project, 'eval', parsed.evalFile);
+      caseReports.push(report);
+      caseFailed ||= failed;
+    }
+  } catch (e) {
+    if (e instanceof CaseFileError) {
+      console.error(e.message);
+      return 2;
+    }
+    throw e;
+  }
+
   if (parsed.json) {
-    console.log(JSON.stringify(diags, null, 2));
+    if (caseReports.length === 0) {
+      console.log(JSON.stringify(diags, null, 2));
+    } else {
+      console.log(
+        JSON.stringify(
+          {
+            lint: diags,
+            reports: caseReports,
+          },
+          null,
+          2,
+        ),
+      );
+    }
   } else {
     if (noSkillsConfigured) {
       console.error('未在 app.json 的 agent.skills 中发现任何 Skill 配置。');
@@ -223,10 +400,17 @@ export async function runCli(argv: string[]): Promise<number> {
     }
     const n = (s: Diagnostic['severity']) => diags.filter((d) => d.severity === s).length;
     console.log(`\n${n('error')} errors, ${n('warn')} warnings, ${n('info')} infos`);
-    if (!llm) console.log('（加 --llm 可启用 AI 描述评审，需要 ANTHROPIC_API_KEY）');
+    if (!llm) console.log(`（加 --llm 可启用 AI 描述评审，需配置 ${LLM_KEY_HINT}）`);
+    for (const report of caseReports) {
+      console.log('');
+      if (report.skipped) console.log(report.skipReason);
+      else console.log(formatReportText(report));
+    }
   }
 
-  return diags.some((d) => d.severity === 'error') ? 1 : 0;
+  const lintFailed = diags.some((d) => d.severity === 'error');
+  if (lintFailed || caseFailed) return 1;
+  return 0;
 }
 
 const isMain =

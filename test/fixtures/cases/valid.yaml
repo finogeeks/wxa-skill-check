@@ -1,0 +1,7 @@
+cases:
+  - id: add-todo-yaml
+    prompt: '添加待办：买牛奶'
+    expect:
+      api: addTodo
+      args:
+        title: 买牛奶
