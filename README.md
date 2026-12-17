@@ -62,6 +62,9 @@ wxa-skill-check [<project-root>] [options]
   --llm            AI description review (needs ANTHROPIC_API_KEY)
   --model <id>     Model id (default claude-sonnet-5-5; or env WXA_SKILL_CHECK_MODEL)
   --no-cache       Skip on-disk LLM cache
+  --dry-run <file> AI dry-run on YAML/JSON cases (needs ANTHROPIC_API_KEY)
+  --eval <file>    Multi-turn eval in sandbox (needs ANTHROPIC_API_KEY)
+  --max-turns <n>  Max model turns per eval case (default 10)
 
 Exit codes:
   0 — no error-level diagnostics
@@ -138,7 +141,57 @@ const rec = await sb.call('getWeather', { city: '上海' });
 
 > **Warning:** Node `vm` is **not** a security boundary. Use the sandbox only to test code you trust.
 
-There is no shipped **eval** YAML runner, **`--dry-run`** model probe, or **`--host finclip` / `ft.modelContext`** dialect checker in this release.
+There is no **`--host finclip` / `ft.modelContext`** dialect checker in this release. **Eval** and **dry-run** share one YAML/JSON case format and deterministic reporting (see below).
+
+## Dry-run and eval (optional, needs your API key)
+
+Both commands read the same case file format (`.yaml`, `.yml`, or `.json`). They use the normalized skill IR (`SKILL.md` + interface list from `mcp.json`) and the shared `LlmClient` abstraction. **Default static lint does not call a model.**
+
+```bash
+export ANTHROPIC_API_KEY=...   # optional for lint; required for real dry-run/eval
+npx wxa-skill-check <project-root> --dry-run cases.yaml
+npx wxa-skill-check <project-root> --eval cases.yaml [--max-turns 10]
+```
+
+**Offline-safe:** if `ANTHROPIC_API_KEY` is not set, `--dry-run` / `--eval` print a clear skip notice and **exit `0`** (CI is not failed for a missing key). Failed assertions still exit `1`.
+
+**`--json`:** when dry-run or eval is requested, stdout is `{ "lint": [...], "reports": [...] }`. Lint-only `--json` still prints a diagnostics array.
+
+Example case (`cases.yaml`):
+
+```yaml
+cases:
+  - id: add-todo
+    prompt: "添加待办：买牛奶"
+    expect:
+      api: addTodo
+      args:
+        title: 买牛奶
+  - id: delete-flow
+    prompt: "删掉那条待办"
+    expect:
+      calls:
+        - api: listTodos
+        - api: deleteTodo
+      provenance:
+        todoId: 0   # must appear in prompt or prior tool output (call index)
+      mustSucceed: true
+    mocks:
+      cloudFunctions:
+        todo:
+          when:
+            - match: { action: list }
+              result: { items: [{ id: "t1", title: "x" }] }
+            - match: { action: delete }
+              result: {}
+```
+
+| Mode | What it does |
+|------|----------------|
+| **`--dry-run`** | One model turn per case: pick `api` + `args`; checks `expect.api` and `inputSchema` validity; deterministic pass/mis-pick report. |
+| **`--eval`** | Multi-turn loop: model → `SkillSandbox` (with case `mocks`) → tool output back to model until `{"done":true}` or `--max-turns`. Asserts call order, schema, provenance, and sandbox success. |
+
+Programmatic API: `runDryRun(project, cases, { llm })` and `runEval(project, cases, { llm, maxTurns })` from `src/eval` (inject `ScriptedLlm` in tests).
 
 ## Optional AI review (`--llm`)
 

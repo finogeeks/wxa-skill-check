@@ -64,6 +64,9 @@ wxa-skill-check [<项目根目录>] [选项]
   --llm            AI 描述评审（需 ANTHROPIC_API_KEY）
   --model <id>     模型 id（默认 claude-sonnet-5-5；或环境变量 WXA_SKILL_CHECK_MODEL）
   --no-cache       不使用 LLM 磁盘缓存
+  --dry-run <文件>  AI 干跑（YAML/JSON 用例；需 ANTHROPIC_API_KEY）
+  --eval <文件>     多轮评测（沙箱 + 轨迹断言；需 ANTHROPIC_API_KEY）
+  --max-turns <n>  --eval 每用例最大轮数（默认 10）
 
 退出码：
   0 — 无 error 级诊断
@@ -140,7 +143,55 @@ const rec = await sb.call('getWeather', { city: '上海' });
 
 > **注意：** Node `vm` **不是**安全边界。仅用于测试你信任的代码。
 
-当前版本**未提供**评测 YAML 框架、**`--dry-run`** 模型探针，或 **`--host finclip` / `ft.modelContext`** 方言检查。
+当前版本**未提供** **`--host finclip` / `ft.modelContext`** 方言检查。**`--dry-run`** 与 **`--eval`** 共用一套 YAML/JSON 用例格式与确定性报告（见下）。
+
+## 干跑与评测（可选，需自备 API Key）
+
+两种命令读取相同用例文件（`.yaml` / `.yml` / `.json`），基于归一化 Skill IR（`SKILL.md` + `mcp.json` 接口列表）与统一 `LlmClient`。**默认静态 lint 不会调用模型。**
+
+```bash
+export ANTHROPIC_API_KEY=...
+npx wxa-skill-check <项目根> --dry-run cases.yaml
+npx wxa-skill-check <项目根> --eval cases.yaml [--max-turns 10]
+```
+
+**离线友好：** 未设置 `ANTHROPIC_API_KEY` 时，`--dry-run` / `--eval` 会明确提示已跳过，并以 **`0` 退出**（不会因缺 key 导致 CI 失败）。断言失败仍会退出 `1`。
+
+**`--json`：** 与干跑/评测同时使用时，stdout 为 `{ "lint": [...], "reports": [...] }`；仅 lint 时仍为诊断数组。
+
+用例示例：
+
+```yaml
+cases:
+  - id: add-todo
+    prompt: "添加待办：买牛奶"
+    expect:
+      api: addTodo
+      args:
+        title: 买牛奶
+  - id: delete-flow
+    prompt: "删掉那条待办"
+    expect:
+      calls:
+        - api: listTodos
+        - api: deleteTodo
+      provenance:
+        todoId: 0
+      mustSucceed: true
+    mocks:
+      cloudFunctions:
+        todo:
+          when:
+            - match: { action: list }
+              result: { items: [{ id: "t1", title: "x" }] }
+```
+
+| 模式 | 行为 |
+|------|------|
+| **`--dry-run`** | 每用例一轮：模型选择 `api` 与 `args`；校验 `expect.api` 与 `inputSchema`；输出确定性通过/误判报告。 |
+| **`--eval`** | 多轮：模型 → `SkillSandbox`（可用例 `mocks`）→ 工具结果回灌，直至 `{"done":true}` 或达到 `--max-turns`。断言调用顺序、参数模式、参数溯源与沙箱成败。 |
+
+编程接口：`src/eval` 导出 `runDryRun` / `runEval`，测试中可注入 `ScriptedLlm`。
 
 ## 可选 AI 评审（`--llm`）
 

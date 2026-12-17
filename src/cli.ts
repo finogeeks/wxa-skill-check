@@ -8,6 +8,8 @@ import { AnthropicClient } from './llm/anthropic';
 import { CachedLlm } from './llm/cache';
 import type { Diagnostic } from './core/types';
 import type { LlmClient } from './llm/types';
+import { CaseFileError, loadCases, runDryRun, runEval, formatReportText } from './eval';
+import type { EvalRunReport } from './eval';
 
 export const CACHE_DIR_NAME = '.wxa-skill-check-cache';
 
@@ -32,6 +34,9 @@ export function printUsage(): void {
   --llm           启用 AI 描述评审（需 ANTHROPIC_API_KEY）
   --model <id>    AI 模型 id（默认 claude-sonnet-5-5；也可用环境变量 WXA_SKILL_CHECK_MODEL）
   --no-cache      禁用 AI 评审磁盘缓存
+  --dry-run <f>   AI 干跑：用模型为 YAML/JSON 用例选择接口与参数（需 ANTHROPIC_API_KEY）
+  --eval <f>      多轮评测：在用例 mocks 下跑沙箱并对轨迹做确定性断言（需 ANTHROPIC_API_KEY）
+  --max-turns <n> --eval 每用例最大轮数（默认 10）
 
 退出码:
   0  未发现 error 级诊断
@@ -47,6 +52,9 @@ export type ParsedCli = {
   llm: boolean;
   noCache: boolean;
   model?: string;
+  dryRunFile?: string;
+  evalFile?: string;
+  maxTurns?: number;
   root: string;
 };
 
@@ -57,6 +65,9 @@ export function parseCliArgs(argv: string[]): ParsedCli | { error: string } {
   let llm = false;
   let noCache = false;
   let model: string | undefined;
+  let dryRunFile: string | undefined;
+  let evalFile: string | undefined;
+  let maxTurns: number | undefined;
   const positional: string[] = [];
 
   for (let i = 0; i < argv.length; i++) {
@@ -89,6 +100,34 @@ export function parseCliArgs(argv: string[]): ParsedCli | { error: string } {
       model = next;
       continue;
     }
+    if (a === '--dry-run') {
+      const next = argv[++i];
+      if (next === undefined || next.startsWith('-')) {
+        return { error: '--dry-run 需要指定用例文件路径' };
+      }
+      dryRunFile = next;
+      continue;
+    }
+    if (a === '--eval') {
+      const next = argv[++i];
+      if (next === undefined || next.startsWith('-')) {
+        return { error: '--eval 需要指定用例文件路径' };
+      }
+      evalFile = next;
+      continue;
+    }
+    if (a === '--max-turns') {
+      const next = argv[++i];
+      if (next === undefined || next.startsWith('-')) {
+        return { error: '--max-turns 需要指定正整数' };
+      }
+      const n = Number(next);
+      if (!Number.isInteger(n) || n < 1) {
+        return { error: '--max-turns 需要指定正整数' };
+      }
+      maxTurns = n;
+      continue;
+    }
     if (a.startsWith('-')) {
       return { error: `未知选项: ${a}（使用 --help 查看用法）` };
     }
@@ -106,8 +145,51 @@ export function parseCliArgs(argv: string[]): ParsedCli | { error: string } {
     llm,
     noCache,
     model,
+    dryRunFile,
+    evalFile,
+    maxTurns,
     root: positional[0] ?? '.',
   };
+}
+
+function buildOptionalLlm(parsed: ParsedCli): LlmClient | undefined {
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) return undefined;
+  const base = new AnthropicClient({
+    apiKey,
+    model: parsed.model ?? process.env.WXA_SKILL_CHECK_MODEL,
+  });
+  return parsed.noCache || !parsed.llm
+    ? base
+    : new CachedLlm(base, join(parsed.root, CACHE_DIR_NAME));
+}
+
+function skippedReport(kind: EvalRunReport['kind'], reason: string): EvalRunReport {
+  return { kind, passed: 0, total: 0, skipped: true, skipReason: reason, cases: [] };
+}
+
+async function runCaseCommand(
+  parsed: ParsedCli,
+  project: ReturnType<typeof loadProject>,
+  kind: 'dry-run' | 'eval',
+  file: string,
+): Promise<{ report: EvalRunReport; failed: boolean }> {
+  const cases = loadCases(file);
+
+  const llm = buildOptionalLlm(parsed);
+  if (!llm) {
+    const reason =
+      kind === 'dry-run'
+        ? '已跳过 --dry-run：未配置 ANTHROPIC_API_KEY（干跑为可选步骤，不影响退出码）'
+        : '已跳过 --eval：未配置 ANTHROPIC_API_KEY（评测为可选步骤，不影响退出码）';
+    return { report: skippedReport(kind, reason), failed: false };
+  }
+
+  const report =
+    kind === 'dry-run'
+      ? await runDryRun(project, cases, { llm })
+      : await runEval(project, cases, { llm, maxTurns: parsed.maxTurns });
+  return { report, failed: report.passed < report.total };
 }
 
 function fail(message: string): never {
@@ -184,8 +266,42 @@ export async function runCli(argv: string[]): Promise<number> {
 
   const diags = await runLint(project, { llm });
 
+  const caseReports: EvalRunReport[] = [];
+  let caseFailed = false;
+  try {
+    if (parsed.dryRunFile) {
+      const { report, failed } = await runCaseCommand(parsed, project, 'dry-run', parsed.dryRunFile);
+      caseReports.push(report);
+      caseFailed ||= failed;
+    }
+    if (parsed.evalFile) {
+      const { report, failed } = await runCaseCommand(parsed, project, 'eval', parsed.evalFile);
+      caseReports.push(report);
+      caseFailed ||= failed;
+    }
+  } catch (e) {
+    if (e instanceof CaseFileError) {
+      console.error(e.message);
+      return 2;
+    }
+    throw e;
+  }
+
   if (parsed.json) {
-    console.log(JSON.stringify(diags, null, 2));
+    if (caseReports.length === 0) {
+      console.log(JSON.stringify(diags, null, 2));
+    } else {
+      console.log(
+        JSON.stringify(
+          {
+            lint: diags,
+            reports: caseReports,
+          },
+          null,
+          2,
+        ),
+      );
+    }
   } else {
     if (noSkillsConfigured) {
       console.error('未在 app.json 的 agent.skills 中发现任何 Skill 配置。');
@@ -206,9 +322,16 @@ export async function runCli(argv: string[]): Promise<number> {
     const n = (s: Diagnostic['severity']) => diags.filter((d) => d.severity === s).length;
     console.log(`\n${n('error')} errors, ${n('warn')} warnings, ${n('info')} infos`);
     if (!llm) console.log('（加 --llm 可启用 AI 描述评审，需要 ANTHROPIC_API_KEY）');
+    for (const report of caseReports) {
+      console.log('');
+      if (report.skipped) console.log(report.skipReason);
+      else console.log(formatReportText(report));
+    }
   }
 
-  return diags.some((d) => d.severity === 'error') ? 1 : 0;
+  const lintFailed = diags.some((d) => d.severity === 'error');
+  if (lintFailed || caseFailed) return 1;
+  return 0;
 }
 
 const isMain =
