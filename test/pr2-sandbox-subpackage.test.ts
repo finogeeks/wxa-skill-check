@@ -41,7 +41,7 @@ test('Issue #4: 不属于任何分包 → project/skill-not-independent', async 
   writeFileSync(join(root, 'app.json'), JSON.stringify({
     pages: [],
     subPackages: [{ root: 'pkg', independent: true, pages: [] }],
-    agent: { skills: [{ name: 'skill', path: 'standalone/skill' }] },
+    agent: { skills: [{ name: 'skill', path: 'standalone/skill', description: '独立 skill 描述' }] },
   }));
   writeFileSync(join(skillDir, 'mcp.json'), JSON.stringify({
     apis: [{ name: 'a', description: '接口 a 描述足够长', inputSchema: { type: 'object', properties: {} } }],
@@ -59,7 +59,7 @@ test('Issue #4: 非 independent 分包 → project/skill-not-independent', async
   writeFileSync(join(root, 'app.json'), JSON.stringify({
     pages: [],
     subPackages: [{ root: 'pkg', independent: false, pages: [] }],
-    agent: { skills: [{ name: 'skill', path: 'pkg/skill' }] },
+    agent: { skills: [{ name: 'skill', path: 'pkg/skill', description: '分包 skill 描述' }] },
   }));
   writeFileSync(join(skillDir, 'mcp.json'), JSON.stringify({
     apis: [{ name: 'a', description: '接口 a 描述足够长', inputSchema: { type: 'object', properties: {} } }],
@@ -85,8 +85,8 @@ test('Issue #4: require 分包内 _shared、拒绝同级 Skill 私有目录与�
     subPackages: [{ root: 'pkg', independent: true, pages: [] }],
     agent: {
       skills: [
-        { name: 'skillA', path: 'pkg/skillA' },
-        { name: 'skillB', path: 'pkg/skillB' },
+        { name: 'skillA', path: 'pkg/skillA', description: 'skill A 描述' },
+        { name: 'skillB', path: 'pkg/skillB', description: 'skill B 描述' },
       ],
     },
   }));

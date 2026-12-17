@@ -1,0 +1,39 @@
+{
+  "apis": [
+    {
+      "name": "getWeather",
+      "description": "查询指定城市的实时天气，返回温度、天气状况与体感摘要文本。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string",
+            "description": "城市名，例如 上海、北京"
+          }
+        },
+        "required": ["city"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "city": { "type": "string" },
+          "temperatureC": { "type": "number" },
+          "condition": { "type": "string" }
+        },
+        "required": ["city", "temperatureC", "condition"]
+      },
+      "_meta": {
+        "ui": {
+          "componentPath": "components/weather-card/index",
+          "pagePath": "/pages/index/index"
+        }
+      }
+    }
+  ],
+  "components": [
+    {
+      "path": "components/weather-card/index",
+      "relatedPage": "/pages/index/index"
+    }
+  ]
+}

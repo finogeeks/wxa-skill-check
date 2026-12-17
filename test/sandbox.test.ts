@@ -4,10 +4,10 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { loadProject } from '../src/core/load';
 import { MockBackend, SkillSandbox } from '../src/runtime';
-import { createTodoBackend } from '../samples/todo/backend.mock';
+import { createTodoBackend } from '../samples/legacy-todo/backend.mock';
 import { iface, makeSkill } from './helpers';
 
-const sampleRoot = join(fileURLToPath(new URL('.', import.meta.url)), '../samples/todo');
+const sampleRoot = join(fileURLToPath(new URL('.', import.meta.url)), '../samples/legacy-todo');
 const sampleSkill = () => loadProject(sampleRoot).skills[0];
 
 test('示例 Skill：列表 → 新增 → 删除，全流程通过，并带回 OPENID', async () => {

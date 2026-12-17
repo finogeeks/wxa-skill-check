@@ -4,8 +4,8 @@
   "type": "module",
   "scripts": {
     "lint": "tsx src/cli.ts",
-    "demo": "tsx src/cli.ts samples/todo",
-    "sandbox-demo": "tsx samples/todo/demo.ts",
+    "demo": "tsx src/cli.ts samples/official-weather",
+    "sandbox-demo": "tsx samples/official-weather/demo.ts",
     "test": "tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit"
   },

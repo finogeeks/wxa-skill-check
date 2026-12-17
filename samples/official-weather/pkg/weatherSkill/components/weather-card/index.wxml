@@ -1,0 +1,3 @@
+<view class="card" bindtap="onTap">
+  <text>{{city}} {{temperatureC}}°C {{condition}}</text>
+</view>

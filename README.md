@@ -4,7 +4,7 @@
 
     npm install
     npm test                           # 37 个测试
-    npm run demo                       # 对 samples/todo 跑静态 lint
+    npm run demo                       # 对 samples/official-weather 跑静态 lint
     npm run sandbox-demo               # 在沙箱里调用示例接口，打印调用轨迹
     npm run lint -- <项目根目录>         # 对你自己的项目跑 lint（--json 输出 JSON）
 

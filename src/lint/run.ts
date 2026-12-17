@@ -1,9 +1,11 @@
 import type { Diagnostic, LintContext, ProjectIR } from '../core/types';
-import { rules } from './rules';
+import { projectRules, rules } from './rules';
 import { llmRules } from './llm-rules';
 
 export async function runLint(project: ProjectIR, ctx: LintContext = {}): Promise<Diagnostic[]> {
   const out: Diagnostic[] = [...project.loadErrors];
+
+  for (const rule of projectRules) out.push(...rule.check(project));
 
   for (const skill of project.skills) {
     for (const rule of rules) out.push(...rule.check(skill, project));
