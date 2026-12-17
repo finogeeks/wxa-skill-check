@@ -1,11 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { adaptMcp } from './mcp-adapter';
+import { wechatHostAdapter } from './host';
 import type { Diagnostic, ProjectIR, SkillIR } from './types';
 
 const readJson = (p: string) => JSON.parse(readFileSync(p, 'utf8'));
 
-export function loadProject(root: string): ProjectIR {
+export function loadProject(root: string, host = wechatHostAdapter): ProjectIR {
   const appFile = join(root, 'app.json');
   if (!existsSync(appFile)) throw new Error(`找不到 ${appFile}`);
 
@@ -46,7 +46,11 @@ export function loadProject(root: string): ProjectIR {
       continue;
     }
 
-    const { interfaces, components } = adaptMcp(raw);
+    const { interfaces, components, diagnostics } = host.adaptMcp(raw);
+    for (const d of diagnostics) {
+      loadErrors.push({ ...d, file: d.file || mcpFile });
+    }
+
     const skillMd = readFileSync(skillMdFile, 'utf8');
     skills.push({
       name: s.name,

@@ -19,7 +19,7 @@ export const unknownInterface: Rule = {
     const known = new Set<string>([
       ...s.interfaces.map((i) => i.name),
       ...s.interfaces.flatMap((i) => i.params.map((p) => p.name)),
-      ...s.components.map((c) => c.name),
+      ...s.components.map((c) => c.path),
     ]);
     const found = new Map<string, number>();
     const add = (name: string, line: number) => {

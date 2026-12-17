@@ -21,11 +21,15 @@ export interface Interface {
   name: string;
   description?: string;
   params: Param[];
-  component?: string;
+  /** Normalized UI component base path (from `_meta.ui.componentPath`). */
+  componentPath?: string;
+  /** Handoff relay page (from `_meta.ui.pagePath`). */
+  pagePath?: string;
 }
 
 export interface Component {
-  name: string;
+  /** Official `components[].path`; legacy mcp.json may only provide `name` (mapped in the host adapter). */
+  path: string;
   relatedPage?: string;
 }
 
