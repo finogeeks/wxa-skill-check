@@ -37,6 +37,12 @@ export interface Component {
 export interface SkillIR {
   name: string;
   path: string; // app.json 里 agent.skills[].path
+  /** Mini Program project root (directory containing app.json). */
+  projectRoot: string;
+  /** Independent subpackage root containing this skill, if any (app.json-relative path). */
+  subpackageRoot?: string;
+  /** Other agent.skills[].path values in the same subpackage (excluding this skill). */
+  siblingSkillPaths: string[];
   dir: string;
   mcpFile: string;
   skillMdFile: string;

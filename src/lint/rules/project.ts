@@ -1,3 +1,4 @@
+import { findContainingSubpackage } from '../../core/subpackage';
 import type { Rule } from '../../core/types';
 import { diag } from './util';
 
@@ -5,18 +6,16 @@ import { diag } from './util';
 export const skillInIndependentSubpackage: Rule = {
   id: 'project/skill-not-independent',
   check: (s, project) => {
-    const norm = (p: string) => p.replace(/\/$/, '');
-    const sp = (project.appJson.subPackages ?? project.appJson.subpackages ?? []).find(
-      (x: any) => norm(String(x.root)) === norm(s.path),
-    );
+    const subPackages = project.appJson.subPackages ?? project.appJson.subpackages ?? [];
+    const sp = findContainingSubpackage(s.path, subPackages);
     if (!sp) {
       return [diag('project/skill-not-independent', 'error',
-        `Skill ${s.name} 的路径 ${s.path} 不是任何分包的 root`, 'app.json',
-        '在 subPackages 里添加 { "root": "' + s.path + '", "independent": true, "pages": [] }')];
+        `Skill ${s.name} 的路径 ${s.path} 不在任何分包的 root 之下`, 'app.json',
+        '在 subPackages 里添加独立分包 root，并让 skill.path 等于或位于该 root 下')];
     }
     if (!sp.independent) {
       return [diag('project/skill-not-independent', 'error',
-        `Skill ${s.name} 所在分包没有设置 independent: true`, 'app.json')];
+        `Skill ${s.name} 所在分包 ${sp.root} 没有设置 independent: true`, 'app.json')];
     }
     return [];
   },
