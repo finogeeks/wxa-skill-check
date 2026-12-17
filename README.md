@@ -65,6 +65,7 @@ wxa-skill-check [<project-root>] [options]
   --llm-base-url <url>  OpenAI-compatible API base (overrides env)
   --llm-provider <openai-compatible|anthropic>  Force provider (default: auto)
   --no-cache       Skip on-disk LLM cache
+  --host <id>      Host dialect: wechat (default) or finclip (`ft.modelContext`)
   --dry-run <file> AI dry-run on YAML/JSON cases (needs an LLM API key)
   --eval <file>    Multi-turn eval in sandbox (needs an LLM API key)
   --max-turns <n>  Max model turns per eval case (default 10)
@@ -92,6 +93,7 @@ Rules registered under `src/lint/rules/` (per-skill rules run for each loaded sk
 | `mcp/related-page-missing` | error | `relatedPage` not a routable page in `app.json` | V015 / pages |
 | `mcp/page-path-not-absolute` | error | `_meta.ui.pagePath` does not start with `/` | V017 |
 | `mcp/page-path-missing` | error | `pagePath` not a routable page in `app.json` | V017 |
+| `compat/component-drift` | warn | Skill uses FinClip-style 原子组件 fields (`componentPath`, `components[]`) while WeChat’s current docs emphasize page relay (`pagePath`) | FinClip vs WeChat UI spec drift |
 | `skillmd/unreferenced-interface` | warn | Declared interface name never mentioned in `SKILL.md` | Integration — skill narrative |
 | `skillmd/unknown-interface` | error | `SKILL.md` references a name not in `mcp.json` | Integration |
 | `skillmd/duplicate-param-docs` | info | `SKILL.md` likely duplicates parameter docs | Keep params in `mcp.json` |
@@ -121,6 +123,7 @@ The sandbox executes **your** skill’s `index.js` in Node’s `vm` module. It m
 
 - `wx.modelContext.createSkill(skillPath)` → `skill.registerAPI(name, fn)` and optional `skill.use(middleware)` (middleware runs in registration order around each handler).
 - `wx.modelContext.registerAPI(name, fn)` for project-level APIs.
+- FinClip-native sources use the same shape with `ft.modelContext`; pass `host: finclipHostAdapter` to `loadProject` / `SkillSandbox.create` (or run the CLI with `--host finclip`).
 - Implementations may live in `apis/*.js` and be loaded via `require` (see `samples/official-weather/pkg/weatherSkill/index.js`).
 
 Return values are normalized to the official shape: `content` as `{ type: 'text', text }[]`, plus optional `isError`, `structuredContent`, `handoff`, and `apiCalls` recorded on the call trace. Legacy `module.exports = { apiName: fn }` still works with a warning.
@@ -144,7 +147,7 @@ const rec = await sb.call('getWeather', { city: '上海' });
 
 > **Warning:** Node `vm` is **not** a security boundary. Use the sandbox only to test code you trust.
 
-There is no **`--host finclip` / `ft.modelContext`** dialect checker in this release. **Eval** and **dry-run** share one YAML/JSON case format and deterministic reporting (see below).
+Use **`--host finclip`** when a skill registers APIs with **`ft.modelContext`** (FinClip-native source). Default **`--host wechat`** checks the WeChat dialect and is unchanged for existing projects. On the WeChat host, **`compat/component-drift`** warns if a skill still relies on 原子组件 card fields documented on FinClip instead of WeChat’s page-relay `pagePath`. The same **`--host`** applies to **`--dry-run`** and **`--eval`** (project IR + eval sandbox use the selected adapter).
 
 ## Dry-run and eval (optional, needs your API key)
 
@@ -153,7 +156,7 @@ Both commands read the same case file format (`.yaml`, `.yml`, or `.json`). They
 ```bash
 export OPENAI_API_KEY=...      # or LLM_API_KEY / DEEPSEEK_API_KEY / ANTHROPIC_API_KEY
 npx wxa-skill-check <project-root> --dry-run cases.yaml
-npx wxa-skill-check <project-root> --eval cases.yaml [--max-turns 10]
+npx wxa-skill-check <project-root> --host finclip --eval cases.yaml [--max-turns 10]
 ```
 
 **Offline-safe:** if **no** LLM API key is configured, `--dry-run` / `--eval` print a clear skip notice and **exit `0`** (CI is not failed for a missing key). Failed assertions still exit `1`.

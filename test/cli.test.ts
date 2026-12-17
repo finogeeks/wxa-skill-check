@@ -22,13 +22,33 @@ test('parseCliArgs rejects unknown flags', () => {
   if ('error' in r) assert.match(r.error, /--jsonn/);
 });
 
+test('parseCliArgs --host finclip', () => {
+  const r = parseCliArgs(['--host', 'finclip']);
+  assert.equal('error' in r, false);
+  if (!('error' in r)) assert.equal(r.host, 'finclip');
+});
+
+test('parseCliArgs unknown --host exits via error message', () => {
+  const r = parseCliArgs(['--host', 'foo']);
+  assert.equal('error' in r, true);
+  if ('error' in r) assert.match(r.error, /未知宿主/);
+});
+
 test('CLI --help exits 0 with usage', () => {
   const r = runCli(['--help']);
   assert.equal(r.status, 0);
   assert.match(r.stdout, /wxa-skill-check/);
   assert.match(r.stdout, /退出码/);
   assert.match(r.stdout, /--json/);
+  assert.match(r.stdout, /--host/);
   assert.match(r.stderr, /^$/);
+});
+
+test('CLI --host foo exits 2', () => {
+  const r = runCli([SAMPLE, '--host', 'foo']);
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /未知宿主/);
+  assert.doesNotMatch(r.stderr, /\n\s+at /);
 });
 
 test('CLI -h exits 0', () => {
@@ -120,10 +140,21 @@ test('CLI official-weather sample runs', () => {
   assert.equal(r.status, 0);
 });
 
-test('parseCliArgs accepts --dry-run and --eval', () => {
-  const r = parseCliArgs([SAMPLE, '--dry-run', 'cases.yaml', '--eval', 'cases.json', '--max-turns', '3']);
+test('parseCliArgs accepts --dry-run, --eval, and --host', () => {
+  const r = parseCliArgs([
+    SAMPLE,
+    '--host',
+    'finclip',
+    '--dry-run',
+    'cases.yaml',
+    '--eval',
+    'cases.json',
+    '--max-turns',
+    '3',
+  ]);
   assert.equal('error' in r, false);
   if (!('error' in r)) {
+    assert.equal(r.host, 'finclip');
     assert.equal(r.dryRunFile, 'cases.yaml');
     assert.equal(r.evalFile, 'cases.json');
     assert.equal(r.maxTurns, 3);
@@ -133,7 +164,7 @@ test('parseCliArgs accepts --dry-run and --eval', () => {
 test('CLI --dry-run without API key skips with exit 0', () => {
   const casesFile = join(REPO, 'test/fixtures/cases/valid.yaml');
   const env = { ...process.env };
-  delete env.ANTHROPIC_API_KEY;
+  for (const k of ['LLM_API_KEY', 'OPENAI_API_KEY', 'DEEPSEEK_API_KEY', 'ANTHROPIC_API_KEY']) delete env[k];
   const r = spawnSync(TSX, [CLI, SAMPLE, '--dry-run', casesFile], { cwd: REPO, encoding: 'utf8', env });
   assert.equal(r.status, 0);
   assert.match(r.stdout + r.stderr, /跳过 --dry-run/);
@@ -143,7 +174,7 @@ test('CLI --dry-run without API key skips with exit 0', () => {
 test('CLI --eval without API key skips with exit 0', () => {
   const casesFile = join(REPO, 'test/fixtures/cases/valid.yaml');
   const env = { ...process.env };
-  delete env.ANTHROPIC_API_KEY;
+  for (const k of ['LLM_API_KEY', 'OPENAI_API_KEY', 'DEEPSEEK_API_KEY', 'ANTHROPIC_API_KEY']) delete env[k];
   const r = spawnSync(TSX, [CLI, SAMPLE, '--eval', casesFile], { cwd: REPO, encoding: 'utf8', env });
   assert.equal(r.status, 0);
   assert.match(r.stdout + r.stderr, /跳过 --eval/);

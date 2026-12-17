@@ -18,7 +18,7 @@ async function runEvalCase(
   const skill = resolveSkillForCase(project, case_);
   const expectedApi = case_.expect.api ?? case_.expect.calls?.[0]?.api;
   const backend = buildMockBackend(case_.mocks);
-  const sb = SkillSandbox.create(skill, { backend });
+  const sb = SkillSandbox.create(skill, { backend, host: project.host });
   const assertionFailures: string[] = [];
   let chosenApi: string | undefined;
 

@@ -55,6 +55,7 @@ const looksLikeApiList = (val: unknown): boolean =>
 export class WeChatHostAdapter implements HostAdapter {
   readonly id = 'wechat';
   readonly registrationNamespace = 'wx.modelContext';
+  readonly componentDriftWarning = true;
   readonly interfaceJsapiAllowlist = WECHAT_INTERFACE_JSAPI_ALLOWLIST;
   readonly sizeLimits = {
     skillMdMaxBytes: 16_000,

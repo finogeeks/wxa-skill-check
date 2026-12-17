@@ -67,6 +67,7 @@ wxa-skill-check [<项目根目录>] [选项]
   --llm-base-url <url>  OpenAI 兼容 API 基址
   --llm-provider <openai-compatible|anthropic>  强制提供商（默认自动）
   --no-cache       不使用 LLM 磁盘缓存
+  --host <id>      宿主方言：wechat（默认）或 finclip（`ft.modelContext`）
   --dry-run <文件>  AI 干跑（YAML/JSON 用例；需 LLM API key）
   --eval <文件>     多轮评测（沙箱 + 轨迹断言；需 LLM API key）
   --max-turns <n>  --eval 每用例最大轮数（默认 10）
@@ -94,6 +95,7 @@ wxa-skill-check [<项目根目录>] [选项]
 | `mcp/related-page-missing` | error | `relatedPage` 不是 `app.json` 可路由页面 | V015 / 页面 |
 | `mcp/page-path-not-absolute` | error | `_meta.ui.pagePath` 未以 `/` 开头 | V017 |
 | `mcp/page-path-missing` | error | `pagePath` 不是 `app.json` 可路由页面 | V017 |
+| `compat/component-drift` | warn | Skill 仍使用 FinClip 文档中的原子组件字段（`componentPath`、`components[]`），与微信当前推荐的页面接力（`pagePath`）存在规格漂移 | FinClip / 微信 UI 文档差异 |
 | `skillmd/unreferenced-interface` | warn | `SKILL.md` 未提及某已声明接口名 | 接入 — 流程叙述 |
 | `skillmd/unknown-interface` | error | `SKILL.md` 引用了 `mcp.json` 中不存在的名称 | 接入 |
 | `skillmd/duplicate-param-docs` | info | `SKILL.md` 疑似重复参数说明 | 参数应写在 `mcp.json` |
@@ -123,6 +125,7 @@ wxa-skill-check [<项目根目录>] [选项]
 
 - `wx.modelContext.createSkill(skillPath)` → `skill.registerAPI(name, fn)`，可选 `skill.use(middleware)`（按注册顺序包裹每次调用）。
 - `wx.modelContext.registerAPI(name, fn)` 注册项目级接口。
+- FinClip 原生写法为 `ft.modelContext`；向 `loadProject` / `SkillSandbox.create` 传入 `host: finclipHostAdapter`，或 CLI 使用 `--host finclip`。
 - 实现可放在 `apis/*.js`，用 `require` 加载（见 `samples/official-weather/pkg/weatherSkill/index.js`）。
 
 返回值按官方结构规范化：`content` 为 `{ type: 'text', text }[]`，调用轨迹还可记录 `isError`、`structuredContent`、`handoff`、`apiCalls`。旧版 `module.exports = { 接口名: fn }` 仍可用但会警告。
@@ -146,7 +149,7 @@ const rec = await sb.call('getWeather', { city: '上海' });
 
 > **注意：** Node `vm` **不是**安全边界。仅用于测试你信任的代码。
 
-当前版本**未提供** **`--host finclip` / `ft.modelContext`** 方言检查。**`--dry-run`** 与 **`--eval`** 共用一套 YAML/JSON 用例格式与确定性报告（见下）。
+Skill 源码直接使用 **`ft.modelContext`** 注册时，请加上 **`--host finclip`**。默认 **`--host wechat`** 检查微信方言，对既有项目行为不变。在微信宿主下，若 Skill 仍依赖 FinClip 文档中的**原子组件**卡片字段，会给出 **`compat/component-drift`** 警告。**`--host`** 同样作用于 **`--dry-run`** / **`--eval`**（项目 IR 与评测沙箱使用所选宿主适配器）。
 
 ## 干跑与评测（可选，需自备 API Key）
 

@@ -151,4 +151,6 @@ Skills written for WeChat (`wx.modelContext`) can run unchanged on FinClip. Do *
 
 ## 8. What this tool does not do (yet)
 
-Do not promise: **`--sarif`**, **`--dry-run`**, a shipped **eval** framework, or **`ft.modelContext` / `--host finclip`** dialect lint. Those are not in the current release.
+Do not promise: **`--sarif`**, **`--dry-run`**, or a shipped **eval** framework. Those are not in the current release.
+
+**`--host finclip`** is available for skills that register with **`ft.modelContext`**. Default **`--host wechat`** is unchanged. **`compat/component-drift`** warns on WeChat runs when a skill still uses FinClip-documented 原子组件 fields instead of WeChat’s page-relay `pagePath`.

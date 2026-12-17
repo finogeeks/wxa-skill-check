@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadProject } from './core/load';
+import { resolveHostAdapter } from './core/host';
 import { runLint } from './lint/run';
 import { CachedLlm } from './llm/cache';
 import {
@@ -42,6 +43,7 @@ export function printUsage(): void {
   --llm-base-url <url>  OpenAI 兼容 API 基址（覆盖 LLM_BASE_URL 等）
   --llm-provider <openai-compatible|anthropic>  强制提供商（默认自动）
   --no-cache      禁用 AI 评审磁盘缓存
+  --host <id>     宿主方言：wechat（默认）或 finclip（ft.modelContext）
   --dry-run <f>   AI 干跑：用模型为 YAML/JSON 用例选择接口与参数（需 API key）
   --eval <f>      多轮评测：在用例 mocks 下跑沙箱并对轨迹做确定性断言（需 API key）
   --max-turns <n> --eval 每用例最大轮数（默认 10）
@@ -63,6 +65,7 @@ export type ParsedCli = {
   llmModel?: string;
   llmBaseUrl?: string;
   llmProvider?: LlmProviderKind;
+  host: string;
   dryRunFile?: string;
   evalFile?: string;
   maxTurns?: number;
@@ -79,6 +82,7 @@ export function parseCliArgs(argv: string[]): ParsedCli | { error: string } {
   let llmModel: string | undefined;
   let llmBaseUrl: string | undefined;
   let llmProvider: LlmProviderKind | undefined;
+  let host = 'wechat';
   let dryRunFile: string | undefined;
   let evalFile: string | undefined;
   let maxTurns: number | undefined;
@@ -141,6 +145,17 @@ export function parseCliArgs(argv: string[]): ParsedCli | { error: string } {
       llmProvider = next;
       continue;
     }
+    if (a === '--host') {
+      const next = argv[++i];
+      if (next === undefined || next.startsWith('-')) {
+        return { error: '--host 需要指定 wechat 或 finclip' };
+      }
+      if (!resolveHostAdapter(next)) {
+        return { error: `未知宿主: ${next}（仅支持 wechat、finclip）` };
+      }
+      host = next;
+      continue;
+    }
     if (a === '--dry-run') {
       const next = argv[++i];
       if (next === undefined || next.startsWith('-')) {
@@ -189,6 +204,7 @@ export function parseCliArgs(argv: string[]): ParsedCli | { error: string } {
     llmModel,
     llmBaseUrl,
     llmProvider,
+    host,
     dryRunFile,
     evalFile,
     maxTurns,
@@ -297,9 +313,11 @@ export async function runCli(argv: string[]): Promise<number> {
 
   readAppJson(root);
 
+  const hostAdapter = resolveHostAdapter(parsed.host)!;
+
   let project;
   try {
-    project = loadProject(root);
+    project = loadProject(root, hostAdapter);
   } catch (e) {
     console.error((e as Error).message);
     return 2;
