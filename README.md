@@ -3,7 +3,7 @@
 微信小程序 Skill 的开发工具：**lint**（静态规则 + 可选 AI 评审）和**接口沙箱**（评测框架的执行层）。
 
     npm install
-    npm test                           # 26 个测试
+    npm test                           # 37 个测试
     npm run demo                       # 对 samples/todo 跑静态 lint
     npm run sandbox-demo               # 在沙箱里调用示例接口，打印调用轨迹
     npm run lint -- <项目根目录>         # 对你自己的项目跑 lint（--json 输出 JSON）
@@ -46,7 +46,7 @@ const rec = await sb.call('addTodo', { title: '买牛奶' });
 
 | 假设 | 在哪改 |
 |---|---|
-| mcp.json 的字段名（interfaces / inputSchema / components / relatedPage） | `src/core/mcp-adapter.ts` |
+| mcp.json 的字段名（`apis`、`_meta.ui`、components / relatedPage）与各宿主 JSAPI、体积上限 | `src/core/host/wechat.ts`（`WeChatHostAdapter`） |
 | index.js 的导出形态 `module.exports = { 接口名: async (params) => ({content, data}) }` | `src/runtime/sandbox.ts` 的 `handler()` |
 | interface 上下文的 wx 权限集 | `src/runtime/wx-mock.ts` 的 `DEFAULT_INTERFACE_PERMISSIONS` |
 | 接口上下文是否跨调用保留状态（默认按"每次全新"，更严格） | `SandboxOptions.isolation` |
