@@ -62,6 +62,7 @@ wxa-skill-check [<project-root>] [options]
   --llm            AI description review (needs ANTHROPIC_API_KEY)
   --model <id>     Model id (default claude-sonnet-5-5; or env WXA_SKILL_CHECK_MODEL)
   --no-cache       Skip on-disk LLM cache
+  --host <id>      Host dialect: wechat (default) or finclip (`ft.modelContext`)
 
 Exit codes:
   0 — no error-level diagnostics
@@ -86,6 +87,7 @@ Rules registered under `src/lint/rules/` (per-skill rules run for each loaded sk
 | `mcp/related-page-missing` | error | `relatedPage` not a routable page in `app.json` | V015 / pages |
 | `mcp/page-path-not-absolute` | error | `_meta.ui.pagePath` does not start with `/` | V017 |
 | `mcp/page-path-missing` | error | `pagePath` not a routable page in `app.json` | V017 |
+| `compat/component-drift` | warn | Skill uses FinClip-style 原子组件 fields (`componentPath`, `components[]`) while WeChat’s current docs emphasize page relay (`pagePath`) | FinClip vs WeChat UI spec drift |
 | `skillmd/unreferenced-interface` | warn | Declared interface name never mentioned in `SKILL.md` | Integration — skill narrative |
 | `skillmd/unknown-interface` | error | `SKILL.md` references a name not in `mcp.json` | Integration |
 | `skillmd/duplicate-param-docs` | info | `SKILL.md` likely duplicates parameter docs | Keep params in `mcp.json` |
@@ -115,6 +117,7 @@ The sandbox executes **your** skill’s `index.js` in Node’s `vm` module. It m
 
 - `wx.modelContext.createSkill(skillPath)` → `skill.registerAPI(name, fn)` and optional `skill.use(middleware)` (middleware runs in registration order around each handler).
 - `wx.modelContext.registerAPI(name, fn)` for project-level APIs.
+- FinClip-native sources use the same shape with `ft.modelContext`; pass `host: finclipHostAdapter` to `loadProject` / `SkillSandbox.create` (or run the CLI with `--host finclip`).
 - Implementations may live in `apis/*.js` and be loaded via `require` (see `samples/official-weather/pkg/weatherSkill/index.js`).
 
 Return values are normalized to the official shape: `content` as `{ type: 'text', text }[]`, plus optional `isError`, `structuredContent`, `handoff`, and `apiCalls` recorded on the call trace. Legacy `module.exports = { apiName: fn }` still works with a warning.
@@ -138,7 +141,9 @@ const rec = await sb.call('getWeather', { city: '上海' });
 
 > **Warning:** Node `vm` is **not** a security boundary. Use the sandbox only to test code you trust.
 
-There is no shipped **eval** YAML runner, **`--dry-run`** model probe, or **`--host finclip` / `ft.modelContext`** dialect checker in this release.
+Use **`--host finclip`** when a skill registers APIs with **`ft.modelContext`** (FinClip-native source). Default **`--host wechat`** checks the WeChat dialect and is unchanged for existing projects. On the WeChat host, **`compat/component-drift`** warns if a skill still relies on 原子组件 card fields documented on FinClip instead of WeChat’s page-relay `pagePath`.
+
+There is no shipped **eval** YAML runner or **`--dry-run`** model probe in this release.
 
 ## Optional AI review (`--llm`)
 

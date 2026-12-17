@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { loadProject } from '../src/core/load';
-import { wechatHostAdapter } from '../src/core/host';
+import { finclipHostAdapter, wechatHostAdapter } from '../src/core/host';
 import { runLint } from '../src/lint/run';
 
 function writeOfficialProject(opts: {
@@ -108,8 +108,15 @@ test('Issue #2: 接口挂在未知顶层 key → load/unknown-mcp-key error', as
 
 test('WeChatHostAdapter 暴露 registrationNamespace 与 allowlist / sizeLimits 钩子', () => {
   assert.equal(wechatHostAdapter.registrationNamespace, 'wx.modelContext');
+  assert.equal(wechatHostAdapter.componentDriftWarning, true);
   assert.ok(wechatHostAdapter.interfaceJsapiAllowlist.length > 0);
   assert.equal(wechatHostAdapter.sizeLimits.skillMdMaxBytes, 16_000);
+});
+
+test('FinClipHostAdapter 使用 ft.modelContext 且不触发 componentDriftWarning', () => {
+  assert.equal(finclipHostAdapter.registrationNamespace, 'ft.modelContext');
+  assert.equal(finclipHostAdapter.componentDriftWarning, false);
+  assert.equal(finclipHostAdapter.sizeLimits.skillMdMaxBytes, 16_000);
 });
 
 test('Issue #5: componentPath 无 components[] 匹配 → mcp/unknown-component', async () => {

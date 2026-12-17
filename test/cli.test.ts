@@ -22,13 +22,33 @@ test('parseCliArgs rejects unknown flags', () => {
   if ('error' in r) assert.match(r.error, /--jsonn/);
 });
 
+test('parseCliArgs --host finclip', () => {
+  const r = parseCliArgs(['--host', 'finclip']);
+  assert.equal('error' in r, false);
+  if (!('error' in r)) assert.equal(r.host, 'finclip');
+});
+
+test('parseCliArgs unknown --host exits via error message', () => {
+  const r = parseCliArgs(['--host', 'foo']);
+  assert.equal('error' in r, true);
+  if ('error' in r) assert.match(r.error, /未知宿主/);
+});
+
 test('CLI --help exits 0 with usage', () => {
   const r = runCli(['--help']);
   assert.equal(r.status, 0);
   assert.match(r.stdout, /wxa-skill-check/);
   assert.match(r.stdout, /退出码/);
   assert.match(r.stdout, /--json/);
+  assert.match(r.stdout, /--host/);
   assert.match(r.stderr, /^$/);
+});
+
+test('CLI --host foo exits 2', () => {
+  const r = runCli([SAMPLE, '--host', 'foo']);
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /未知宿主/);
+  assert.doesNotMatch(r.stderr, /\n\s+at /);
 });
 
 test('CLI -h exits 0', () => {

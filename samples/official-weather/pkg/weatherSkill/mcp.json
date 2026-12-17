@@ -24,16 +24,9 @@
       },
       "_meta": {
         "ui": {
-          "componentPath": "components/weather-card/index",
           "pagePath": "/pages/index/index"
         }
       }
-    }
-  ],
-  "components": [
-    {
-      "path": "components/weather-card/index",
-      "relatedPage": "/pages/index/index"
     }
   ]
 }
